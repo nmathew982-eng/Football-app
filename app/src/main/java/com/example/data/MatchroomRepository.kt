@@ -1143,7 +1143,7 @@ class MatchroomRepository(
             "paymentStatus" to status,
             "amountPaid" to if (status == "WAITLISTED") 0 else seats * 450,
             "receiptCode" to "RCP-10${idx + 1}",
-            "passCode" to "MR-DRB${idx + 101}",
+            "passCode" to "FZ-DRB${idx + 101}",
             "walkInFlag" to false,
             "holdExpiresAtMs" to 0L,
             "createdAt" to FieldValue.serverTimestamp(),

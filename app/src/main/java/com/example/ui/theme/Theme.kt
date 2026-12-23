@@ -71,15 +71,21 @@ val MatchroomShapes = Shapes(
 )
 
 @Composable
-fun MatchroomTheme(
+fun FanzoneTheme(
   darkTheme: Boolean = false, // Default to crisp white editorial canvas from design reference
   content: @Composable () -> Unit,
 ) {
   val colors = if (darkTheme) MatchroomDarkColors else MatchroomLightColors
   MaterialTheme(
     colorScheme = colors,
-    typography = MatchroomTypography,
+    typography = FanzoneTypography,
     shapes = MatchroomShapes,
     content = content,
   )
 }
+
+@Composable
+fun MatchroomTheme(
+  darkTheme: Boolean = false,
+  content: @Composable () -> Unit,
+) = FanzoneTheme(darkTheme = darkTheme, content = content)

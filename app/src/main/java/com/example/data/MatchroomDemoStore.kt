@@ -29,7 +29,7 @@ class MatchroomDemoStore(
       id = demoUserId,
       userId = demoUserId,
       displayName = initialName.ifBlank { "Aarav Nair" },
-      email = "demo@matchroom.app",
+      email = "demo@fanzone.app",
       phone = initialPhone,
       city = initialCity.ifBlank { "Mumbai" },
       supportedTeam = "Arsenal",
@@ -41,6 +41,19 @@ class MatchroomDemoStore(
       createdAt = nowTs,
       updatedAt = nowTs,
     )
+  )
+
+  /**
+   * Single teams table with id, name, shortName, primaryColorHex, and crestUrl.
+   * crestUrl stays empty in demo mode so TeamCrest renders crisp fallback monograms
+   * until a real storage bucket or licensed sports data API URL is configured.
+   */
+  val teams = MutableStateFlow(
+    defaultFanzoneTeams()
+  )
+
+  val fixtures = MutableStateFlow(
+    defaultFanzoneFixtures()
   )
 
   val clubs = MutableStateFlow(
@@ -129,6 +142,10 @@ class MatchroomDemoStore(
         matchTitle = "Arsenal vs Spurs",
         homeTeam = "Arsenal",
         awayTeam = "Spurs",
+        homeTeamId = "arsenal",
+        awayTeamId = "spurs",
+        competition = "Premier League",
+        distanceLabel = "1.8 km",
         homeScore = 2,
         awayScore = 1,
         kickoffLabel = "Sun, 27 Dec · 19:30",
@@ -162,6 +179,10 @@ class MatchroomDemoStore(
         matchTitle = "Arsenal vs Bayern",
         homeTeam = "Arsenal",
         awayTeam = "Bayern",
+        homeTeamId = "arsenal",
+        awayTeamId = "bayern",
+        competition = "Champions League",
+        distanceLabel = "1.8 km",
         homeScore = 0,
         awayScore = 0,
         kickoffLabel = "Wed, 30 Dec · 01:30",
@@ -195,6 +216,10 @@ class MatchroomDemoStore(
         matchTitle = "Liverpool vs Man City",
         homeTeam = "Liverpool",
         awayTeam = "Man City",
+        homeTeamId = "liverpool",
+        awayTeamId = "mancity",
+        competition = "Premier League",
+        distanceLabel = "3.2 km",
         homeScore = 3,
         awayScore = 2,
         kickoffLabel = "Sat, 19 Dec · 22:30",
@@ -223,16 +248,16 @@ class MatchroomDemoStore(
   val rsvpsByEvent = MutableStateFlow<Map<String, List<Rsvp>>>(
     mapOf(
       "ev_derby" to listOf(
-        Rsvp("r1", demoUserId, "ev_derby", demoUserId, listOf(demoUserId), "Aarav Nair", "+91 98201 12233", 3, 1, "GATEWAY", "PAID", 1350, "RCP-101", "MR-DRB101", false, 0L, nowTs, nowTs),
-        Rsvp("r2", "u2", "ev_derby", demoUserId, listOf(demoUserId), "Rohan Mehta", "+91 98112 23344", 2, 2, "UPI_MANUAL", "PAID", 900, "RCP-102", "MR-DRB102", false, 0L, nowTs, nowTs),
-        Rsvp("r3", "u3", "ev_derby", demoUserId, listOf(demoUserId), "Kavya Rao", "+91 99304 45566", 2, 0, "UPI_MANUAL", "PENDING", 900, "RCP-103", "MR-DRB103", false, System.currentTimeMillis() + 900000L, nowTs, nowTs),
-        Rsvp("r4", "u4", "ev_derby", demoUserId, listOf(demoUserId), "Dev Sharma", "+91 98457 78899", 2, 2, "GATEWAY", "PAID", 900, "RCP-104", "MR-DRB104", false, 0L, nowTs, nowTs),
-        Rsvp("r5", "u5", "ev_derby", demoUserId, listOf(demoUserId), "Mira Kulkarni", "+91 98209 33112", 1, 1, "DOOR_UPI", "PAID", 450, "RCP-105", "MR-DRB105", true, 0L, nowTs, nowTs),
-        Rsvp("r6", "u6", "ev_derby", demoUserId, listOf(demoUserId), "Zoya Khan", "+91 97651 12299", 1, 0, "UPI_MANUAL", "WAITLISTED", 0, "RCP-106", "MR-DRB106", false, 0L, nowTs, nowTs),
+        Rsvp("r1", demoUserId, "ev_derby", demoUserId, listOf(demoUserId), "Aarav Nair", "+91 98201 12233", 3, 1, "GATEWAY", "PAID", 1350, "RCP-101", "FZ-DRB101", false, 0L, nowTs, nowTs),
+        Rsvp("r2", "u2", "ev_derby", demoUserId, listOf(demoUserId), "Rohan Mehta", "+91 98112 23344", 2, 2, "UPI_MANUAL", "PAID", 900, "RCP-102", "FZ-DRB102", false, 0L, nowTs, nowTs),
+        Rsvp("r3", "u3", "ev_derby", demoUserId, listOf(demoUserId), "Kavya Rao", "+91 99304 45566", 2, 0, "UPI_MANUAL", "PENDING", 900, "RCP-103", "FZ-DRB103", false, System.currentTimeMillis() + 900000L, nowTs, nowTs),
+        Rsvp("r4", "u4", "ev_derby", demoUserId, listOf(demoUserId), "Dev Sharma", "+91 98457 78899", 2, 2, "GATEWAY", "PAID", 900, "RCP-104", "FZ-DRB104", false, 0L, nowTs, nowTs),
+        Rsvp("r5", "u5", "ev_derby", demoUserId, listOf(demoUserId), "Mira Kulkarni", "+91 98209 33112", 1, 1, "DOOR_UPI", "PAID", 450, "RCP-105", "FZ-DRB105", true, 0L, nowTs, nowTs),
+        Rsvp("r6", "u6", "ev_derby", demoUserId, listOf(demoUserId), "Zoya Khan", "+91 97651 12299", 1, 0, "UPI_MANUAL", "WAITLISTED", 0, "RCP-106", "FZ-DRB106", false, 0L, nowTs, nowTs),
       ),
       "ev_ucl" to listOf(
-        Rsvp("r7", demoUserId, "ev_ucl", demoUserId, listOf(demoUserId), "Aarav Nair", "+91 98201 12233", 2, 0, "GATEWAY", "PAID", 700, "RCP-201", "MR-UCL201", false, 0L, nowTs, nowTs),
-        Rsvp("r8", "u7", "ev_ucl", demoUserId, listOf(demoUserId), "Neil Verma", "+91 99110 88221", 2, 0, "UPI_MANUAL", "PENDING", 700, "RCP-202", "MR-UCL202", false, System.currentTimeMillis() + 900000L, nowTs, nowTs),
+        Rsvp("r7", demoUserId, "ev_ucl", demoUserId, listOf(demoUserId), "Aarav Nair", "+91 98201 12233", 2, 0, "GATEWAY", "PAID", 700, "RCP-201", "FZ-UCL201", false, 0L, nowTs, nowTs),
+        Rsvp("r8", "u7", "ev_ucl", demoUserId, listOf(demoUserId), "Neil Verma", "+91 99110 88221", 2, 0, "UPI_MANUAL", "PENDING", 700, "RCP-202", "FZ-UCL202", false, System.currentTimeMillis() + 900000L, nowTs, nowTs),
       ),
     )
   )
@@ -240,9 +265,9 @@ class MatchroomDemoStore(
   val checkInsByEvent = MutableStateFlow<Map<String, List<CheckInLog>>>(
     mapOf(
       "ev_derby" to listOf(
-        CheckInLog("c1", "ev_derby", demoUserId, listOf(demoUserId), "r2", "Rohan Mehta", "MR-DRB102", 2, "SCAN", "SUCCESS", false, demoUserId, nowTs),
-        CheckInLog("c2", "ev_derby", demoUserId, listOf(demoUserId), "r1", "Aarav Nair", "MR-DRB101", 1, "SCAN", "SUCCESS", true, demoUserId, nowTs),
-        CheckInLog("c3", "ev_derby", demoUserId, listOf(demoUserId), "r5", "Mira Kulkarni", "MR-DRB105", 1, "WALK_IN", "SUCCESS", false, demoUserId, nowTs),
+        CheckInLog("c1", "ev_derby", demoUserId, listOf(demoUserId), "r2", "Rohan Mehta", "FZ-DRB102", 2, "SCAN", "SUCCESS", false, demoUserId, nowTs),
+        CheckInLog("c2", "ev_derby", demoUserId, listOf(demoUserId), "r1", "Aarav Nair", "FZ-DRB101", 1, "SCAN", "SUCCESS", true, demoUserId, nowTs),
+        CheckInLog("c3", "ev_derby", demoUserId, listOf(demoUserId), "r5", "Mira Kulkarni", "FZ-DRB105", 1, "WALK_IN", "SUCCESS", false, demoUserId, nowTs),
       )
     )
   )
@@ -250,14 +275,25 @@ class MatchroomDemoStore(
   val playersByEvent = MutableStateFlow<Map<String, List<Player>>>(
     mapOf(
       "ev_derby" to listOf(
-        Player("p1", "ev_derby", demoUserId, "Bukayo Saka", 7, "RW", "Arsenal", "#00B15A", 24),
-        Player("p2", "ev_derby", demoUserId, "Martin Odegaard", 8, "CM", "Arsenal", "#854DFF", 17),
-        Player("p3", "ev_derby", demoUserId, "Declan Rice", 41, "DM", "Arsenal", "#1A96FF", 13),
-        Player("p4", "ev_derby", demoUserId, "Son Heung-min", 7, "FW", "Spurs", "#F97316", 6),
+        Player("p1", "ev_derby", demoUserId, "Bukayo Saka", 7, "RW", "Arsenal", "arsenal", "", "#EF0107", 24, 184.8, 21, 9),
+        Player("p2", "ev_derby", demoUserId, "Martin Odegaard", 8, "CM", "Arsenal", "arsenal", "", "#EF0107", 17, 162.0, 20, 8),
+        Player("p3", "ev_derby", demoUserId, "Declan Rice", 41, "DM", "Arsenal", "arsenal", "", "#EF0107", 13, 151.2, 19, 8),
+        Player("p4", "ev_derby", demoUserId, "William Saliba", 2, "CB", "Arsenal", "arsenal", "", "#EF0107", 9, 140.4, 18, 8),
+        Player("p5", "ev_derby", demoUserId, "David Raya", 22, "GK", "Arsenal", "arsenal", "", "#EF0107", 5, 127.8, 18, 7),
+        Player("p6", "ev_derby", demoUserId, "Son Heung-min", 7, "FW", "Spurs", "spurs", "", "#132257", 6, 136.8, 19, 7),
+        Player("p7", "ev_derby", demoUserId, "James Maddison", 10, "AM", "Spurs", "spurs", "", "#132257", 3, 117.0, 18, 6),
       ),
       "ev_ucl" to listOf(
-        Player("p5", "ev_ucl", demoUserId, "Gabriel Martinelli", 11, "LW", "Arsenal", "#854DFF", 9),
-        Player("p6", "ev_ucl", demoUserId, "William Saliba", 2, "CB", "Arsenal", "#1A96FF", 7),
+        Player("p8", "ev_ucl", demoUserId, "Gabriel Martinelli", 11, "LW", "Arsenal", "arsenal", "", "#EF0107", 9, 102.4, 13, 8),
+        Player("p9", "ev_ucl", demoUserId, "Kai Havertz", 29, "ST", "Arsenal", "arsenal", "", "#EF0107", 6, 89.7, 12, 7),
+        Player("p10", "ev_ucl", demoUserId, "Harry Kane", 9, "ST", "Bayern", "bayern", "", "#DC052D", 8, 99.6, 12, 8),
+        Player("p11", "ev_ucl", demoUserId, "Jamal Musiala", 42, "AM", "Bayern", "bayern", "", "#DC052D", 7, 103.2, 12, 9),
+      ),
+      "ev_elclasico" to listOf(
+        Player("p12", "ev_elclasico", "other_org", "Mohamed Salah", 11, "RW", "Liverpool", "liverpool", "", "#C8102E", 31, 211.2, 24, 9),
+        Player("p13", "ev_elclasico", "other_org", "Virgil van Dijk", 4, "CB", "Liverpool", "liverpool", "", "#C8102E", 19, 184.8, 22, 8),
+        Player("p14", "ev_elclasico", "other_org", "Erling Haaland", 9, "ST", "Man City", "mancity", "", "#6CABDD", 14, 171.6, 22, 8),
+        Player("p15", "ev_elclasico", "other_org", "Kevin De Bruyne", 17, "CM", "Man City", "mancity", "", "#6CABDD", 11, 165.9, 21, 8),
       ),
     )
   )
@@ -436,7 +472,7 @@ class MatchroomDemoStore(
       else -> PaymentStatus.PAID
     }
     val amount = if (waitlisted) 0 else safeSeats * event.feeInr
-    val passCode = code("MR")
+    val passCode = code("FZ")
     val rsvp = Rsvp(
       id = code("RSV"),
       userId = demoUserId,
@@ -561,9 +597,50 @@ class MatchroomDemoStore(
   }
 
   fun addPlayer(eventId: String, name: String, number: Int, pos: String, team: String) {
+    val resolved = teams.value.firstOrNull {
+      it.name.equals(team.trim(), ignoreCase = true) || it.shortName.equals(team.trim(), ignoreCase = true)
+    }
     playersByEvent.update { map ->
-      val p = Player(code("PL"), eventId, demoUserId, name, number, pos, team, "#1A96FF", 0)
+      val p = Player(
+        id = code("PL"),
+        eventId = eventId,
+        eventOwnerId = demoUserId,
+        name = name,
+        shirtNumber = number,
+        position = pos,
+        team = resolved?.name ?: team,
+        teamId = resolved?.id ?: team.lowercase().replace(" ", ""),
+        photoUrl = "",
+        accentHex = resolved?.primaryColorHex ?: "#1A96FF",
+        potmVotes = 0,
+        ratingSum = 7.0,
+        ratingCount = 1,
+        myRating = 0,
+      )
       map + (eventId to (map[eventId].orEmpty() + p))
+    }
+  }
+
+  fun ratePlayer(eventId: String, playerId: String, score: Int) {
+    val clamped = score.coerceIn(1, 10)
+    playersByEvent.update { map ->
+      val updated = map[eventId].orEmpty().map { player ->
+        if (player.id == playerId) {
+          val hadRating = player.myRating > 0
+          val newSum = if (hadRating) {
+            (player.ratingSum - player.myRating + clamped).coerceAtLeast(0.0)
+          } else {
+            player.ratingSum + clamped
+          }
+          val newCount = if (hadRating) player.ratingCount else player.ratingCount + 1
+          player.copy(
+            ratingSum = newSum,
+            ratingCount = newCount,
+            myRating = clamped,
+          )
+        } else player
+      }
+      map + (eventId to updated)
     }
   }
 

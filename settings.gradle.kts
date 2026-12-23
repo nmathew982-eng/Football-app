@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Matchroom"
+rootProject.name = "Fanzone"
 
 include(":app")

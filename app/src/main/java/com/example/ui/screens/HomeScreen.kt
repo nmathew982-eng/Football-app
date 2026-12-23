@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,6 +30,8 @@ fun HomeScreen(
   profile: UserProfile?,
   role: UserRole,
   events: List<ScreeningEvent>,
+  fixtures: List<Fixture>,
+  teams: List<Team>,
   activeEvent: ScreeningEvent?,
   rsvps: List<Rsvp>,
   unreadNotifications: Int,
@@ -41,6 +44,8 @@ fun HomeScreen(
   onOpenCheckIn: () -> Unit,
   onOpenHub: () -> Unit,
   onOpenDiscover: () -> Unit,
+  onOpenFixtures: () -> Unit,
+  onOpenRatings: () -> Unit,
   onShareEvent: (ScreeningEvent) -> Unit,
   onSelectEvent: (String) -> Unit,
 ) {
@@ -191,17 +196,17 @@ fun HomeScreen(
           modifier = Modifier.weight(1f),
         )
         QuickActionPill(
-          icon = Icons.Outlined.Share,
-          label = "Share",
-          testTag = "quick_action_share",
-          onClick = { activeEvent?.let(onShareEvent) },
+          icon = Icons.Outlined.CalendarMonth,
+          label = "Fixtures",
+          testTag = "quick_action_fixtures",
+          onClick = onOpenFixtures,
           modifier = Modifier.weight(1f),
         )
         QuickActionPill(
-          icon = Icons.Outlined.MoreHoriz,
-          label = "Hub",
-          testTag = "quick_action_hub",
-          onClick = onOpenHub,
+          icon = Icons.Outlined.StarOutline,
+          label = "Ratings",
+          testTag = "quick_action_ratings",
+          onClick = onOpenRatings,
           modifier = Modifier.weight(1f),
         )
       }
@@ -275,16 +280,107 @@ fun HomeScreen(
             modifier = Modifier.weight(1f),
           )
           FolderActionCard(
-            title = "Matchday",
+            title = "Ratings",
             value = "${profile?.streakCount ?: 4} Streak",
-            subtitle = "Predict · POTM · Rate",
+            subtitle = "Rate XI · MOTM",
             icon = Icons.Outlined.EmojiEvents,
             primaryColor = TangerinePrimary,
             deepColor = TangerineDeep,
             testTag = "card_matchday",
-            onClick = onOpenHub,
+            onClick = onOpenRatings,
             modifier = Modifier.weight(1f),
           )
+        }
+      }
+    }
+
+    // 4b. Upcoming Fixtures horizontal strip with TeamCrest badges
+    if (fixtures.isNotEmpty()) {
+      item {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = "Upcoming fixtures",
+              style = MaterialTheme.typography.titleMedium,
+              color = PitchBlack,
+            )
+            Text(
+              text = "See all",
+              style = MaterialTheme.typography.labelMedium,
+              color = TextSecondary,
+              modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onOpenFixtures)
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+            )
+          }
+          LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            items(fixtures.take(5), key = { it.id }) { fixture ->
+              val home = resolveTeam(fixture.homeTeamId, teams)
+              val away = resolveTeam(fixture.awayTeamId, teams)
+              Surface(
+                modifier = Modifier
+                  .width(196.dp)
+                  .clip(RoundedCornerShape(18.dp))
+                  .clickable(onClick = onOpenFixtures),
+                shape = RoundedCornerShape(18.dp),
+                color = SurfaceSubtle,
+                border = BorderStroke(1.dp, CardBorder),
+              ) {
+                Column(
+                  modifier = Modifier.padding(12.dp),
+                  verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  Text(
+                    text = fixture.competition,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                    maxLines = 1,
+                  )
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                  ) {
+                    Row(
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                      TeamCrest(fixture.homeTeamId, teams, size = 28.dp, fallbackName = home?.name.orEmpty())
+                      Text(home?.shortName ?: "HOM", style = MaterialTheme.typography.labelLarge, color = PitchBlack)
+                    }
+                    Text(
+                      text = if (fixture.isFinished && fixture.homeScore != null && fixture.awayScore != null) {
+                        "${fixture.homeScore}-${fixture.awayScore}"
+                      } else "vs",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = TextMuted,
+                    )
+                    Row(
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                      Text(away?.shortName ?: "AWY", style = MaterialTheme.typography.labelLarge, color = PitchBlack)
+                      TeamCrest(fixture.awayTeamId, teams, size = 28.dp, fallbackName = away?.name.orEmpty())
+                    }
+                  }
+                  Text(
+                    text = "${fixture.dateGroup} · ${fixture.kickoffLabel}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = PitchCharcoal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+              }
+            }
+          }
         }
       }
     }
@@ -344,6 +440,7 @@ fun HomeScreen(
       items(events.take(4), key = { it.id }) { event ->
         HomeScreeningRow(
           event = event,
+          teams = teams,
           onClick = {
             onSelectEvent(event.id)
             onOpenDiscover()
@@ -371,85 +468,139 @@ fun HomeScreen(
 @Composable
 private fun HomeScreeningRow(
   event: ScreeningEvent,
+  teams: List<Team>,
   onClick: () -> Unit,
 ) {
+  val st = safeEnum(event.state, EventState.OPEN)
   Surface(
     modifier = Modifier
       .fillMaxWidth()
-      .clip(RoundedCornerShape(18.dp))
+      .clip(RoundedCornerShape(20.dp))
       .clickable(onClick = onClick),
-    shape = RoundedCornerShape(18.dp),
+    shape = RoundedCornerShape(20.dp),
     color = PureWhite,
     border = BorderStroke(1.dp, CardBorder),
   ) {
-    Column(modifier = Modifier.padding(14.dp)) {
+    Column {
+      // Section 1: Header
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        Box(
-          modifier = Modifier
-            .size(44.dp)
-            .background(VioletSoft, CircleShape),
-          contentAlignment = Alignment.Center,
+        Text(
+          text = "${event.clubName} · ${event.competition}",
+          style = MaterialTheme.typography.labelMedium,
+          color = VioletDeep,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(8.dp))
+        StatusPill(
+          text = st.label,
+          backgroundColor = when (st) {
+            EventState.CONFIRMED -> EmeraldSoft
+            EventState.FULL -> VioletSoft
+            EventState.CANCELLED -> DangerSoft
+            EventState.COMPLETED -> SurfacePill
+            else -> AzureSoft
+          },
+          contentColor = when (st) {
+            EventState.CONFIRMED -> EmeraldDeep
+            EventState.FULL -> VioletDeep
+            EventState.CANCELLED -> DangerRed
+            EventState.COMPLETED -> TextSecondary
+            else -> AzureDeep
+          },
+        )
+      }
+
+      HorizontalDivider(color = CardBorder, thickness = 1.dp)
+
+      // Section 2: Main (crests, team names, kickoff)
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Row(
+          modifier = Modifier.weight(1f),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Icon(
-            imageVector = Icons.Outlined.SportsSoccer,
-            contentDescription = null,
-            tint = VioletDeep,
-            modifier = Modifier.size(22.dp),
-          )
-        }
-        Column(modifier = Modifier.weight(1f)) {
+          TeamCrest(event.homeTeamId, teams, size = 30.dp, fallbackName = event.homeTeam)
           Text(
-            text = event.matchTitle,
+            text = event.homeTeam,
             style = MaterialTheme.typography.titleSmall,
             color = PitchBlack,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
+        }
+        Text(
+          text = event.kickoffLabel.substringAfter("·").trim().ifBlank { "vs" },
+          style = MaterialTheme.typography.labelLarge,
+          color = PitchBlack,
+          maxLines = 1,
+        )
+        Row(
+          modifier = Modifier.weight(1f),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
           Text(
-            text = "${event.kickoffLabel} · ${event.venueName}",
-            style = MaterialTheme.typography.bodySmall,
-            color = TextSecondary,
+            text = event.awayTeam,
+            style = MaterialTheme.typography.titleSmall,
+            color = PitchBlack,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
-        }
-        Column(horizontalAlignment = Alignment.End) {
-          Text(
-            text = "₹${event.feeInr}",
-            style = MaterialTheme.typography.titleSmall,
-            color = PitchBlack,
-          )
-          val st = safeEnum(event.state, EventState.OPEN)
-          StatusPill(
-            text = st.label,
-            backgroundColor = when (st) {
-              EventState.CONFIRMED -> EmeraldSoft
-              EventState.FULL -> VioletSoft
-              EventState.CANCELLED -> DangerSoft
-              EventState.COMPLETED -> SurfacePill
-              else -> AzureSoft
-            },
-            contentColor = when (st) {
-              EventState.CONFIRMED -> EmeraldDeep
-              EventState.FULL -> VioletDeep
-              EventState.CANCELLED -> DangerRed
-              EventState.COMPLETED -> TextSecondary
-              else -> AzureDeep
-            },
-          )
+          TeamCrest(event.awayTeamId, teams, size = 30.dp, fallbackName = event.awayTeam)
         }
       }
-      Spacer(Modifier.height(10.dp))
-      FillMeter(
-        seatsTaken = event.seatsTaken,
-        minHeadcount = event.minHeadcount,
-        capacity = event.capacity,
-        barColor = if (event.seatsTaken >= event.minHeadcount) EmeraldPrimary else VioletPrimary,
-      )
+
+      HorizontalDivider(color = CardBorder, thickness = 1.dp)
+
+      // Section 3: Secondary (venue + distance + entry fee)
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = "${event.venueName} · ${event.distanceLabel}",
+          style = MaterialTheme.typography.bodySmall,
+          color = TextSecondary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+          text = "₹${event.feeInr}",
+          style = MaterialTheme.typography.titleSmall,
+          color = PitchBlack,
+        )
+      }
+
+      HorizontalDivider(color = CardBorder, thickness = 1.dp)
+
+      // Section 4: Footer (seats filled progress)
+      Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        FillMeter(
+          seatsTaken = event.seatsTaken,
+          minHeadcount = event.minHeadcount,
+          capacity = event.capacity,
+          barColor = if (event.seatsTaken >= event.minHeadcount) EmeraldPrimary else VioletPrimary,
+        )
+      }
     }
   }
 }

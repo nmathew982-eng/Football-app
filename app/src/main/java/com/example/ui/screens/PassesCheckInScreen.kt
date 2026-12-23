@@ -28,6 +28,7 @@ import com.example.ui.theme.*
 fun PassesCheckInScreen(
   role: UserRole,
   event: ScreeningEvent?,
+  teams: List<Team>,
   rsvps: List<Rsvp>,
   checkIns: List<CheckInLog>,
   offlineMode: Boolean,
@@ -95,9 +96,15 @@ fun PassesCheckInScreen(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Column {
+        Column(modifier = Modifier.weight(1f)) {
           Text("Passes & Door", style = MaterialTheme.typography.headlineMedium, color = PitchBlack)
-          Text(event.matchTitle, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+          Text(
+            text = event.matchTitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           CircleIconButton(
@@ -145,7 +152,7 @@ fun PassesCheckInScreen(
           )
           Text(
             text = "$totalCheckedIn / $totalSeats",
-            style = MaterialTheme.typography.displaySmall.copy(fontSize = 32.sp, fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.displaySmall.copy(fontSize = 32.sp, fontWeight = FontWeight.Medium),
             color = PitchBlack,
           )
         }
@@ -336,7 +343,7 @@ fun PassesCheckInScreen(
                 OutlinedTextField(
                   value = scanInput,
                   onValueChange = { scanInput = it },
-                  placeholder = { Text("e.g. MR-DRB101", color = TextMuted) },
+                  placeholder = { Text("e.g. FZ-DRB101", color = TextMuted) },
                   singleLine = true,
                   shape = RoundedCornerShape(16.dp),
                   colors = OutlinedTextFieldDefaults.colors(

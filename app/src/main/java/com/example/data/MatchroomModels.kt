@@ -116,6 +116,42 @@ data class Club(
 
 @Keep
 @IgnoreExtraProperties
+data class Team(
+  @DocumentId val id: String = "",
+  val name: String = "",
+  val shortName: String = "",
+  val primaryColorHex: String = "#111111",
+  val crestUrl: String = "",
+)
+
+@Keep
+@IgnoreExtraProperties
+data class Fixture(
+  @DocumentId val id: String = "",
+  val homeTeamId: String = "",
+  val awayTeamId: String = "",
+  val competition: String = "Premier League",
+  val dateGroup: String = "",
+  val kickoffLabel: String = "",
+  val venueHint: String = "",
+  val linkedEventId: String = "",
+  val homeScore: Int? = null,
+  val awayScore: Int? = null,
+  val isFinished: Boolean = false,
+)
+
+@Keep
+@IgnoreExtraProperties
+data class PlayerRating(
+  @DocumentId val id: String = "",
+  val eventId: String = "",
+  val playerId: String = "",
+  val userId: String = "",
+  val score: Int = 7,
+)
+
+@Keep
+@IgnoreExtraProperties
 data class ScreeningEvent(
   @DocumentId val id: String = "",
   val ownerId: String = "",
@@ -126,6 +162,10 @@ data class ScreeningEvent(
   val matchTitle: String = "",
   val homeTeam: String = "",
   val awayTeam: String = "",
+  val homeTeamId: String = "",
+  val awayTeamId: String = "",
+  val competition: String = "Premier League",
+  val distanceLabel: String = "2.4 km",
   val homeScore: Int = 0,
   val awayScore: Int = 0,
   val kickoffLabel: String = "",
@@ -201,11 +241,19 @@ data class Player(
   val shirtNumber: Int = 0,
   val position: String = "",
   val team: String = "",
+  val teamId: String = "",
+  val photoUrl: String = "",
   val accentHex: String = "#1A96FF",
   val potmVotes: Int = 0,
+  val ratingSum: Double = 0.0,
+  val ratingCount: Int = 0,
+  val myRating: Int = 0,
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null,
-)
+) {
+  val averageRating: Double
+    get() = if (ratingCount > 0) ratingSum / ratingCount else 0.0
+}
 
 @Keep
 @IgnoreExtraProperties

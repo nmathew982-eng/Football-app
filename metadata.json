@@ -1,6 +1,6 @@
 {
-  "name": "Matchroom",
-  "description": "Football fan club screening nights with RSVPs, QR passes, check-in, payments, and matchday engagement.",
+  "name": "Fanzone",
+  "description": "Football fan club screening nights with fixtures, team crests, RSVPs, QR passes, player ratings, and matchday engagement.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

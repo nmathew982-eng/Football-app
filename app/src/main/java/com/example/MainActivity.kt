@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
     setContent {
-      MatchroomTheme {
+      FanzoneTheme {
         MatchroomApp()
       }
     }
@@ -57,6 +57,7 @@ private data class DemoSession(
   val phone: String,
   val city: String,
   val role: UserRole,
+  val walkthroughDone: Boolean = false,
 )
 
 @Composable
@@ -66,15 +67,16 @@ private fun MatchroomApp() {
   val user = currentUser
 
   var demoSession by remember { mutableStateOf<DemoSession?>(null) }
+  val demoTeams = remember { defaultFanzoneTeams() }
 
   AnimatedContent(
-    targetState = Triple(user?.uid, demoSession != null, demoSession),
+    targetState = Triple(user?.uid, demoSession?.walkthroughDone == true, demoSession),
     transitionSpec = {
       (fadeIn(tween(220)) + slideInVertically(tween(240)) { it / 18 }) togetherWith
         (fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it / 24 })
     },
     label = "root_transition",
-  ) { (uid, inDemo, session) ->
+  ) { (uid, walkthroughDone, session) ->
     when {
       uid != null -> {
         key(uid) {
@@ -88,14 +90,26 @@ private fun MatchroomApp() {
           )
         }
       }
-      inDemo && session != null -> {
+      session != null && !walkthroughDone -> {
+        WalkthroughScreen(
+          role = session.role,
+          teams = demoTeams,
+          onFinish = {
+            demoSession = session.copy(walkthroughDone = true)
+          },
+          onBackToOnboarding = {
+            demoSession = null
+          },
+        )
+      }
+      session != null -> {
         key("demo_${session.name}_${session.role}") {
           MatchroomWorkspace(
             sessionKey = "demo_${session.name}_${session.role}",
             demoSession = session,
             firebaseUid = null,
             displayName = session.name,
-            email = "demo@matchroom.app",
+            email = "demo@fanzone.app",
             onExitToOnboarding = { demoSession = null },
           )
         }
@@ -103,7 +117,7 @@ private fun MatchroomApp() {
       else -> {
         AuthScreen(
           onContinueDemo = { name, phone, city, role ->
-            demoSession = DemoSession(name, phone, city, role)
+            demoSession = DemoSession(name, phone, city, role, walkthroughDone = false)
           },
           onAuthSuccess = {},
         )
@@ -175,12 +189,16 @@ private fun MatchroomWorkspace(
   val badges by vm.badges.collectAsStateWithLifecycle()
   val venues by vm.venues.collectAsStateWithLifecycle()
   val bookingRequests by vm.bookingRequests.collectAsStateWithLifecycle()
+  val teams by vm.teams.collectAsStateWithLifecycle()
+  val fixtures by vm.fixtures.collectAsStateWithLifecycle()
+  val localRatings by vm.localRatings.collectAsStateWithLifecycle()
   val offlineMode by vm.offlineCheckInMode.collectAsStateWithLifecycle()
   val hideAmounts by vm.hideAmounts.collectAsStateWithLifecycle()
   val feedback by vm.feedback.collectAsStateWithLifecycle()
   val isBootstrapping by vm.isBootstrapping.collectAsStateWithLifecycle()
 
   var selectedTab by remember { mutableStateOf(MatchroomTab.HOME) }
+  var secondaryScreen by remember { mutableStateOf<String?>(null) } // "fixtures" or "ratings"
   var showCreateEvent by remember { mutableStateOf(false) }
   var rsvpTargetEvent by remember { mutableStateOf<ScreeningEvent?>(null) }
   var showWalkIn by remember { mutableStateOf(false) }
@@ -200,8 +218,9 @@ private fun MatchroomWorkspace(
     vm.clearFeedback()
   }
 
-  BackHandler(enabled = selectedTab != MatchroomTab.HOME) {
-    selectedTab = MatchroomTab.HOME
+  BackHandler(enabled = secondaryScreen != null || selectedTab != MatchroomTab.HOME) {
+    if (secondaryScreen != null) secondaryScreen = null
+    else selectedTab = MatchroomTab.HOME
   }
 
   fun shareText(title: String, text: String) {
@@ -231,18 +250,46 @@ private fun MatchroomWorkspace(
       }
     } else {
       AnimatedContent(
-        targetState = selectedTab,
+        targetState = secondaryScreen to selectedTab,
         transitionSpec = {
           (fadeIn(tween(180)) + slideInVertically(tween(200)) { it / 28 }) togetherWith
             fadeOut(tween(140))
         },
         label = "tab_transition",
-      ) { tab ->
-        when (tab) {
-          MatchroomTab.HOME -> HomeScreen(
+      ) { (overlay, tab) ->
+        when {
+          overlay == "fixtures" -> FixturesScreen(
+            fixtures = fixtures,
+            teams = teams,
+            events = events,
+            onBack = { secondaryScreen = null },
+            onRsvpEvent = {
+              vm.selectEvent(it.id)
+              rsvpTargetEvent = it
+            },
+            onRateFixtureEvent = {
+              vm.selectEvent(it.id)
+              secondaryScreen = "ratings"
+            },
+          )
+          overlay == "ratings" -> PlayerRatingsScreen(
+            role = role,
+            events = events,
+            activeEvent = activeEvent,
+            players = players,
+            teams = teams,
+            localRatings = localRatings,
+            onBack = { secondaryScreen = null },
+            onSelectEvent = vm::selectEvent,
+            onRatePlayer = vm::ratePlayer,
+            onAddPlayer = { showAddPlayer = true },
+          )
+          tab == MatchroomTab.HOME -> HomeScreen(
             profile = profile,
             role = role,
             events = events,
+            fixtures = fixtures,
+            teams = teams,
             activeEvent = activeEvent,
             rsvps = rsvps,
             unreadNotifications = notifications.count { !it.readFlag },
@@ -255,13 +302,15 @@ private fun MatchroomWorkspace(
             onOpenCheckIn = { selectedTab = MatchroomTab.PASSES },
             onOpenHub = { selectedTab = MatchroomTab.HUB },
             onOpenDiscover = { selectedTab = MatchroomTab.DISCOVER },
+            onOpenFixtures = { secondaryScreen = "fixtures" },
+            onOpenRatings = { secondaryScreen = "ratings" },
             onShareEvent = { shareText("Share screening on WhatsApp", vm.buildWhatsAppShareText(it)) },
             onSelectEvent = vm::selectEvent,
           )
-
-          MatchroomTab.DISCOVER -> DiscoverEventsScreen(
+          tab == MatchroomTab.DISCOVER -> DiscoverEventsScreen(
             role = role,
             events = events,
+            teams = teams,
             clubs = clubs,
             venues = venues,
             bookingRequests = bookingRequests,
@@ -280,11 +329,16 @@ private fun MatchroomWorkspace(
               vm.selectEvent(it.id)
               selectedTab = MatchroomTab.PASSES
             },
+            onOpenFixtures = { secondaryScreen = "fixtures" },
+            onOpenRatings = {
+              vm.selectEvent(it.id)
+              secondaryScreen = "ratings"
+            },
           )
-
-          MatchroomTab.PASSES, MatchroomTab.ACTION -> PassesCheckInScreen(
+          tab == MatchroomTab.PASSES || tab == MatchroomTab.ACTION -> PassesCheckInScreen(
             role = role,
             event = activeEvent,
+            teams = teams,
             rsvps = rsvps,
             checkIns = checkIns,
             offlineMode = offlineMode,
@@ -296,11 +350,11 @@ private fun MatchroomWorkspace(
             onCancelRsvp = vm::cancelRsvp,
             onShareEvent = { shareText("Share screening on WhatsApp", vm.buildWhatsAppShareText(it)) },
           )
-
-          MatchroomTab.HUB -> HubDashboardScreen(
+          else -> HubDashboardScreen(
             role = role,
             profile = profile,
             event = activeEvent,
+            teams = teams,
             rsvps = rsvps,
             players = players,
             predictions = predictions,
@@ -315,6 +369,7 @@ private fun MatchroomWorkspace(
             onSubmitPrediction = vm::submitPrediction,
             onVotePotm = vm::votePotm,
             onAddPlayer = { showAddPlayer = true },
+            onOpenRatings = { secondaryScreen = "ratings" },
             onTogglePotm = { ev ->
               vm.setEventState(ev, safeEnum(ev.state, EventState.CONFIRMED), openPotm = !ev.potmOpen)
             },
@@ -347,6 +402,7 @@ private fun MatchroomWorkspace(
       selectedTab = selectedTab,
       onSelectTab = {
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        secondaryScreen = null
         selectedTab = it
       },
       onCenterAction = {
@@ -370,6 +426,7 @@ private fun MatchroomWorkspace(
     rsvpTargetEvent?.let { ev ->
       RsvpSheet(
         event = ev,
+        teams = teams,
         defaultName = profile?.displayName ?: displayName,
         defaultPhone = profile?.phone.orEmpty(),
         onDismiss = { rsvpTargetEvent = null },
@@ -389,6 +446,8 @@ private fun MatchroomWorkspace(
       RoleProfileSheet(
         profile = profile,
         currentRole = role,
+        hideAmounts = hideAmounts,
+        onToggleHideAmounts = vm::toggleHideAmounts,
         onSwitchRole = vm::switchRole,
         onSaveProfile = vm::saveProfile,
         onDeleteAccount = { vm.deletePersonalData { handleSignOut() } },

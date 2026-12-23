@@ -33,6 +33,7 @@ import com.example.ui.theme.*
 fun DiscoverEventsScreen(
   role: UserRole,
   events: List<ScreeningEvent>,
+  teams: List<Team>,
   clubs: List<Club>,
   venues: List<Venue>,
   bookingRequests: List<BookingRequest>,
@@ -45,20 +46,28 @@ fun DiscoverEventsScreen(
   onRequestBooking: (Venue) -> Unit,
   onRespondBooking: (String, BookingStatus) -> Unit,
   onOpenPasses: (ScreeningEvent) -> Unit,
+  onOpenFixtures: () -> Unit,
+  onOpenRatings: (ScreeningEvent) -> Unit,
 ) {
   val context = LocalContext.current
   var query by remember { mutableStateOf("") }
+  var selectedCity by remember { mutableStateOf("All") }
   var section by remember { mutableStateOf("Screenings") }
-  val sections = listOf("Screenings", "Clubs", "Venues")
+  val sections = listOf("Screenings", "Fixtures", "Clubs", "Venues")
 
-  val filteredEvents = remember(events, query) {
+  val cities = remember(events) { listOf("All") + events.map { it.city }.filter { it.isNotBlank() }.distinct() }
+
+  val filteredEvents = remember(events, query, selectedCity) {
     val q = query.trim().lowercase()
-    if (q.isEmpty()) events
-    else events.filter {
-      it.matchTitle.lowercase().contains(q) ||
-        it.city.lowercase().contains(q) ||
-        it.venueName.lowercase().contains(q) ||
-        it.supportedTeam.lowercase().contains(q)
+    events.filter { ev ->
+      val matchesCity = selectedCity == "All" || ev.city.equals(selectedCity, ignoreCase = true)
+      val matchesQuery = q.isEmpty() ||
+        ev.matchTitle.lowercase().contains(q) ||
+        ev.city.lowercase().contains(q) ||
+        ev.venueName.lowercase().contains(q) ||
+        ev.supportedTeam.lowercase().contains(q) ||
+        ev.competition.lowercase().contains(q)
+      matchesCity && matchesQuery
     }
   }
 
@@ -67,7 +76,7 @@ fun DiscoverEventsScreen(
       .fillMaxSize()
       .background(PureWhite),
     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 120.dp),
-    verticalArrangement = Arrangement.spacedBy(16.dp),
+    verticalArrangement = Arrangement.spacedBy(18.dp),
   ) {
     item {
       Row(
@@ -127,13 +136,35 @@ fun DiscoverEventsScreen(
             modifier = Modifier
               .minimumInteractiveComponentSize()
               .clip(RoundedCornerShape(22.dp))
-              .clickable { section = tab },
+              .clickable {
+                if (tab == "Fixtures") onOpenFixtures() else section = tab
+              },
           ) {
             Text(
               text = tab,
               color = if (active) PureWhite else PitchBlack,
               style = MaterialTheme.typography.labelLarge,
               modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+            )
+          }
+        }
+      }
+    }
+
+    if (section == "Screenings" && cities.size > 1) {
+      item {
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          cities.forEach { city ->
+            val selected = selectedCity == city
+            FilterChip(
+              selected = selected,
+              onClick = { selectedCity = city },
+              label = { Text(city) },
             )
           }
         }
@@ -156,6 +187,7 @@ fun DiscoverEventsScreen(
           items(filteredEvents, key = { it.id }) { event ->
             ScreeningDetailCard(
               event = event,
+              teams = teams,
               role = role,
               onRsvp = { onRsvpEvent(event) },
               onShare = { onShareEvent(event) },
@@ -170,6 +202,7 @@ fun DiscoverEventsScreen(
               onCancel = { onChangeState(event, EventState.CANCELLED, null, null) },
               onEndMatchOpenPotm = { onChangeState(event, EventState.COMPLETED, true, true) },
               onOpenPasses = { onOpenPasses(event) },
+              onOpenRatings = { onOpenRatings(event) },
             )
           }
         }
@@ -354,6 +387,7 @@ fun DiscoverEventsScreen(
 @Composable
 private fun ScreeningDetailCard(
   event: ScreeningEvent,
+  teams: List<Team>,
   role: UserRole,
   onRsvp: () -> Unit,
   onShare: () -> Unit,
@@ -363,25 +397,35 @@ private fun ScreeningDetailCard(
   onCancel: () -> Unit,
   onEndMatchOpenPotm: () -> Unit,
   onOpenPasses: () -> Unit,
+  onOpenRatings: () -> Unit,
 ) {
   val st = safeEnum(event.state, EventState.OPEN)
+  var menuOpen by remember { mutableStateOf(false) }
+
   Surface(
     modifier = Modifier.fillMaxWidth(),
     shape = RoundedCornerShape(24.dp),
     color = PureWhite,
     border = BorderStroke(1.dp, CardBorder),
   ) {
-    Column(modifier = Modifier.padding(16.dp)) {
+    Column {
+      // Section 1: Header (club hosting + competition, status right)
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Text(
-          text = event.clubName,
+          text = "${event.clubName} · ${event.competition}",
           style = MaterialTheme.typography.labelMedium,
           color = VioletDeep,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f),
         )
+        Spacer(Modifier.width(8.dp))
         StatusPill(
           text = st.label,
           backgroundColor = when (st) {
@@ -400,77 +444,214 @@ private fun ScreeningDetailCard(
           },
         )
       }
-      Spacer(Modifier.height(6.dp))
-      Text(event.matchTitle, style = MaterialTheme.typography.titleLarge, color = PitchBlack)
-      Spacer(Modifier.height(6.dp))
-      Text("Kickoff: ${event.kickoffLabel}", style = MaterialTheme.typography.bodySmall, color = PitchBlack)
-      Text("Doors: ${event.doorsOpenLabel}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-      Spacer(Modifier.height(4.dp))
+
+      HorizontalDivider(color = CardBorder, thickness = 1.dp)
+
+      // Section 2: Main (both crests, team names, kickoff time)
       Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier.clickable(onClick = onOpenMap),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Icon(Icons.Outlined.LocationOn, contentDescription = null, tint = AzureDeep, modifier = Modifier.size(16.dp))
-        Text(
-          text = "${event.venueName}, ${event.city}",
-          style = MaterialTheme.typography.bodySmall,
-          color = AzureDeep,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
+        Column(
+          modifier = Modifier.weight(1f),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          TeamCrest(event.homeTeamId, teams, size = 40.dp, fallbackName = event.homeTeam)
+          Text(
+            text = event.homeTeam,
+            style = MaterialTheme.typography.titleSmall,
+            color = PitchBlack,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+        Column(
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(2.dp),
+          modifier = Modifier.widthIn(min = 96.dp),
+        ) {
+          Text(
+            text = event.kickoffLabel.substringAfter("·").trim().ifBlank { "Kickoff" },
+            style = MaterialTheme.typography.titleMedium,
+            color = PitchBlack,
+            maxLines = 1,
+          )
+          Text(
+            text = event.kickoffLabel.substringBefore("·").trim(),
+            style = MaterialTheme.typography.labelSmall,
+            color = TextSecondary,
+            maxLines = 1,
+          )
+        }
+        Column(
+          modifier = Modifier.weight(1f),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          TeamCrest(event.awayTeamId, teams, size = 40.dp, fallbackName = event.awayTeam)
+          Text(
+            text = event.awayTeam,
+            style = MaterialTheme.typography.titleSmall,
+            color = PitchBlack,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
       }
-      Spacer(Modifier.height(10.dp))
-      Text("Includes: ${event.inclusions} · Entry ₹${event.feeInr}", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-      Spacer(Modifier.height(12.dp))
-      FillMeter(
-        seatsTaken = event.seatsTaken,
-        minHeadcount = event.minHeadcount,
-        capacity = event.capacity,
-        barColor = if (event.seatsTaken >= event.minHeadcount) EmeraldPrimary else VioletPrimary,
-      )
-      Spacer(Modifier.height(14.dp))
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(
-          onClick = onRsvp,
-          enabled = st != EventState.CANCELLED,
-          colors = ButtonDefaults.buttonColors(containerColor = PitchBlack, contentColor = PureWhite),
-          shape = RoundedCornerShape(24.dp),
-          modifier = Modifier.weight(1f).testTag("rsvp_btn_${event.id}"),
-        ) {
-          Text(if (event.seatsTaken >= event.capacity) "Join waitlist" else "RSVP · ₹${event.feeInr}")
-        }
-        OutlinedButton(
-          onClick = onOpenPasses,
-          shape = RoundedCornerShape(24.dp),
-          border = BorderStroke(1.dp, CardBorder),
-        ) {
-          Icon(Icons.Outlined.QrCode2, contentDescription = "Passes", tint = PitchBlack, modifier = Modifier.size(18.dp))
-        }
-        OutlinedButton(
-          onClick = onShare,
-          shape = RoundedCornerShape(24.dp),
-          border = BorderStroke(1.dp, CardBorder),
-        ) {
-          Icon(Icons.Outlined.Share, contentDescription = "Share on WhatsApp", tint = EmeraldDeep, modifier = Modifier.size(18.dp))
-        }
-      }
-      if (role == UserRole.ORGANISER && st != EventState.CANCELLED) {
-        Spacer(Modifier.height(10.dp))
+
+      HorizontalDivider(color = CardBorder, thickness = 1.dp)
+
+      // Section 3: Secondary (venue, distance, doors time, inclusions)
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
         Row(
           modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .clickable(onClick = onOpenMap),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-          if (st == EventState.OPEN) {
-            AssistChip(onClick = onConfirm, label = { Text("Go ahead") })
+          Icon(Icons.Outlined.LocationOn, contentDescription = null, tint = AzureDeep, modifier = Modifier.size(16.dp))
+          Text(
+            text = "${event.venueName}, ${event.city} · ${event.distanceLabel}",
+            style = MaterialTheme.typography.bodySmall,
+            color = AzureDeep,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+          )
+        }
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            Icon(Icons.Outlined.Schedule, contentDescription = null, tint = TextMuted, modifier = Modifier.size(14.dp))
+            Text(
+              text = "Doors ${event.doorsOpenLabel.substringAfter("·").trim().ifBlank { event.doorsOpenLabel }}",
+              style = MaterialTheme.typography.bodySmall,
+              color = TextSecondary,
+              maxLines = 1,
+            )
           }
-          if (!event.potmOpen) {
-            AssistChip(onClick = onEndMatchOpenPotm, label = { Text("End & open POTM") })
+          Text(
+            text = "· ${event.inclusions}",
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+          )
+        }
+      }
+
+      HorizontalDivider(color = CardBorder, thickness = 1.dp)
+
+      // Section 4: Footer (seats filled progress + one primary button + overflow menu)
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        FillMeter(
+          seatsTaken = event.seatsTaken,
+          minHeadcount = event.minHeadcount,
+          capacity = event.capacity,
+          barColor = if (event.seatsTaken >= event.minHeadcount) EmeraldPrimary else VioletPrimary,
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Button(
+            onClick = onRsvp,
+            enabled = st != EventState.CANCELLED,
+            colors = ButtonDefaults.buttonColors(containerColor = PitchBlack, contentColor = PureWhite),
+            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier
+              .weight(1f)
+              .height(48.dp)
+              .testTag("rsvp_btn_${event.id}"),
+          ) {
+            Text(
+              text = if (event.seatsTaken >= event.capacity) "Join waitlist" else "RSVP · ₹${event.feeInr}",
+              style = MaterialTheme.typography.labelLarge,
+            )
           }
-          AssistChip(onClick = onDuplicate, label = { Text("Duplicate") })
-          AssistChip(onClick = onCancel, label = { Text("Cancel", color = DangerRed) })
+          Box {
+            IconButton(
+              onClick = { menuOpen = true },
+              modifier = Modifier.testTag("screening_menu_${event.id}"),
+            ) {
+              Icon(
+                imageVector = Icons.Outlined.MoreVert,
+                contentDescription = "More actions for ${event.matchTitle}",
+                tint = PitchBlack,
+              )
+            }
+            DropdownMenu(
+              expanded = menuOpen,
+              onDismissRequest = { menuOpen = false },
+              containerColor = PureWhite,
+            ) {
+              DropdownMenuItem(
+                text = { Text("Passes & check-in", style = MaterialTheme.typography.bodyMedium) },
+                leadingIcon = { Icon(Icons.Outlined.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                onClick = { menuOpen = false; onOpenPasses() },
+              )
+              DropdownMenuItem(
+                text = { Text("Player ratings", style = MaterialTheme.typography.bodyMedium) },
+                leadingIcon = { Icon(Icons.Outlined.StarOutline, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                onClick = { menuOpen = false; onOpenRatings() },
+              )
+              DropdownMenuItem(
+                text = { Text("Share on WhatsApp", style = MaterialTheme.typography.bodyMedium) },
+                leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null, tint = EmeraldDeep, modifier = Modifier.size(18.dp)) },
+                onClick = { menuOpen = false; onShare() },
+              )
+              if (role == UserRole.ORGANISER && st != EventState.CANCELLED) {
+                HorizontalDivider(color = CardBorder)
+                if (st == EventState.OPEN) {
+                  DropdownMenuItem(
+                    text = { Text("Go ahead", style = MaterialTheme.typography.bodyMedium) },
+                    leadingIcon = { Icon(Icons.Outlined.CheckCircleOutline, contentDescription = null, tint = EmeraldDeep, modifier = Modifier.size(18.dp)) },
+                    onClick = { menuOpen = false; onConfirm() },
+                  )
+                }
+                if (!event.potmOpen) {
+                  DropdownMenuItem(
+                    text = { Text("End & open POTM", style = MaterialTheme.typography.bodyMedium) },
+                    leadingIcon = { Icon(Icons.Outlined.EmojiEvents, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    onClick = { menuOpen = false; onEndMatchOpenPotm() },
+                  )
+                }
+                DropdownMenuItem(
+                  text = { Text("Duplicate screening", style = MaterialTheme.typography.bodyMedium) },
+                  leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                  onClick = { menuOpen = false; onDuplicate() },
+                )
+                DropdownMenuItem(
+                  text = { Text("Cancel screening", style = MaterialTheme.typography.bodyMedium, color = DangerRed) },
+                  leadingIcon = { Icon(Icons.Outlined.Cancel, contentDescription = null, tint = DangerRed, modifier = Modifier.size(18.dp)) },
+                  onClick = { menuOpen = false; onCancel() },
+                )
+              }
+            }
+          }
         }
       }
     }

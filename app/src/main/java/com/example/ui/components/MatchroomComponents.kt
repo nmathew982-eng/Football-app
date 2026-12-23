@@ -102,7 +102,7 @@ fun CircleIconButton(
           text = badgeCount.coerceAtMost(9).toString(),
           color = PureWhite,
           fontSize = 10.sp,
-          fontWeight = FontWeight.Bold,
+          fontWeight = FontWeight.Medium,
         )
       }
     }
@@ -239,7 +239,7 @@ fun FolderActionCard(
             Text(
               text = value,
               color = PureWhite,
-              style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp, fontWeight = FontWeight.Bold),
+              style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp, fontWeight = FontWeight.Medium),
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
@@ -529,7 +529,7 @@ fun AttendanceSparklineChart(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = if (i == labels.size / 2) PitchBlack else TextMuted,
-            fontWeight = if (i == labels.size / 2) FontWeight.Bold else FontWeight.Medium,
+            fontWeight = if (i == labels.size / 2) FontWeight.Medium else FontWeight.Light,
           )
         }
       }
@@ -564,14 +564,14 @@ fun FillMeter(
         text = "$seatsTaken / $safeCap seats filled",
         style = MaterialTheme.typography.labelMedium,
         color = PitchBlack,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
       )
       val needed = (minHeadcount - seatsTaken).coerceAtLeast(0)
       Text(
         text = if (needed == 0) "Min confirmed ($minHeadcount)" else "$needed more needed",
         style = MaterialTheme.typography.labelSmall,
         color = if (needed == 0) EmeraldDeep else AmberAccent,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
       )
     }
     Spacer(Modifier.height(6.dp))
@@ -668,7 +668,7 @@ fun StatusPill(
     Text(
       text = text,
       color = contentColor,
-      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
       modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
       maxLines = 1,
     )

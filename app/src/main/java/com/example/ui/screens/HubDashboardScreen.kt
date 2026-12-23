@@ -36,6 +36,7 @@ fun HubDashboardScreen(
   role: UserRole,
   profile: UserProfile?,
   event: ScreeningEvent?,
+  teams: List<Team>,
   rsvps: List<Rsvp>,
   players: List<Player>,
   predictions: List<Prediction>,
@@ -48,6 +49,7 @@ fun HubDashboardScreen(
   onSubmitPrediction: (String, Int, Int) -> Unit,
   onVotePotm: (String, Player) -> Unit,
   onAddPlayer: () -> Unit,
+  onOpenRatings: () -> Unit,
   onTogglePotm: (ScreeningEvent) -> Unit,
   onSubmitRating: (String, Int, Int, Int, Int, String) -> Unit,
   onUploadPhoto: (ScreeningEvent, String, String, String) -> Unit,
@@ -108,9 +110,15 @@ fun HubDashboardScreen(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Column {
-          Text("Matchday hub", style = MaterialTheme.typography.headlineMedium, color = PitchBlack)
-          Text(event?.matchTitle ?: "Analysis & engagement", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+        Column(modifier = Modifier.weight(1f)) {
+          Text("Fanzone hub", style = MaterialTheme.typography.headlineMedium, color = PitchBlack)
+          Text(
+            text = event?.matchTitle ?: "Analysis & engagement",
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
         }
         if (event != null) {
           CircleIconButton(
@@ -198,9 +206,10 @@ fun HubDashboardScreen(
     item {
       val checkRate = if (totalSeats > 0) (checkedInCount * 100 / totalSeats) else 0
       InsightBanner(
-        title = "Club summary",
-        body = "$checkRate% check-in rate · ${profile?.streakCount ?: 4}-match streak · ${rsvps.count { it.paymentStatus == "WAITLISTED" }} on waitlist ready for auto-promotion.",
+        title = "Rate players & crown MOTM",
+        body = "$checkRate% check-in rate · ${profile?.streakCount ?: 4}-match streak. Tap to rate the squad 1–10 with live crowd averages.",
         icon = Icons.Outlined.AutoAwesome,
+        onClick = onOpenRatings,
       )
     }
 
@@ -294,6 +303,8 @@ fun HubDashboardScreen(
                 ) {
                   ScoreStepper(
                     team = event.homeTeam,
+                    teamId = event.homeTeamId,
+                    teams = teams,
                     score = predHome,
                     enabled = !event.kickoffLocked,
                     onDec = { predHome = (predHome - 1).coerceAtLeast(0) },
@@ -302,6 +313,8 @@ fun HubDashboardScreen(
                   Text("—", style = MaterialTheme.typography.headlineMedium, color = TextMuted)
                   ScoreStepper(
                     team = event.awayTeam,
+                    teamId = event.awayTeamId,
+                    teams = teams,
                     score = predAway,
                     enabled = !event.kickoffLocked,
                     onDec = { predAway = (predAway - 1).coerceAtLeast(0) },
@@ -374,15 +387,14 @@ fun HubDashboardScreen(
                   verticalAlignment = Alignment.CenterVertically,
                   horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                  Box(
-                    modifier = Modifier.size(44.dp).background(accent.copy(alpha = 0.14f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                  ) {
-                    Text("#${player.shirtNumber}", style = MaterialTheme.typography.titleSmall, color = accent)
-                  }
+                  PlayerAvatar(
+                    player = player,
+                    teams = teams,
+                    size = FanzoneTokens.AvatarListSize,
+                  )
                   Column(modifier = Modifier.weight(1f)) {
                     Text(player.name, style = MaterialTheme.typography.titleSmall, color = PitchBlack)
-                    Text("${player.position} · ${player.team}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    Text("${player.position} · #${player.shirtNumber} · ${player.team}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                   }
                   Button(
                     onClick = { onVotePotm(event.id, player) },
@@ -609,7 +621,7 @@ private fun AnalysisMiniCard(
       Spacer(Modifier.height(8.dp))
       Text(
         text = value,
-        style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
+        style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.Medium),
         color = PitchBlack,
       )
     }
@@ -619,6 +631,8 @@ private fun AnalysisMiniCard(
 @Composable
 private fun ScoreStepper(
   team: String,
+  teamId: String,
+  teams: List<Team>,
   score: Int,
   enabled: Boolean,
   onDec: () -> Unit,

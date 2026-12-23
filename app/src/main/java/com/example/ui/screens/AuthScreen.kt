@@ -81,13 +81,13 @@ fun AuthScreen(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           Image(
             painter = painterResource(id = R.drawable.matchroom_icon_fg_1798000881080),
-            contentDescription = "Matchroom emblem",
+            contentDescription = "Fanzone emblem",
             modifier = Modifier
               .size(38.dp)
               .clip(RoundedCornerShape(11.dp)),
             contentScale = ContentScale.Crop,
           )
-          Text("Matchroom", style = MaterialTheme.typography.titleLarge, color = PitchBlack)
+          Text("Fanzone", style = MaterialTheme.typography.titleLarge, color = PitchBlack)
         }
         Surface(shape = RoundedCornerShape(20.dp), color = EmeraldSoft) {
           Text(
@@ -242,7 +242,7 @@ fun AuthScreen(
               .testTag("continue_demo_button"),
           ) {
             Text(
-              text = "Continue to Matchroom",
+              text = "Continue to Fanzone",
               style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp),
             )
             Spacer(Modifier.width(8.dp))
@@ -304,7 +304,7 @@ fun AuthScreen(
               .background(SurfacePill, CircleShape),
             contentAlignment = Alignment.Center,
           ) {
-            Text("G", color = PitchBlack, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+            Text("G", color = PitchBlack, fontWeight = FontWeight.Medium, fontSize = 13.sp)
           }
           Spacer(Modifier.width(10.dp))
           Text("Or sync with Google account", color = PitchBlack, style = MaterialTheme.typography.labelLarge)

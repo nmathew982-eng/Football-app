@@ -116,6 +116,17 @@ class MatchroomViewModel(
     (demoStore?.bookingRequests ?: repository!!.observeBookingRequests(currentUserId))
       .asSafeState(demoStore?.bookingRequests?.value.orEmpty(), "booking requests")
 
+  val teams: StateFlow<List<Team>> =
+    (demoStore?.teams ?: MutableStateFlow(defaultFanzoneTeams()))
+      .asSafeState(defaultFanzoneTeams(), "teams")
+
+  val fixtures: StateFlow<List<Fixture>> =
+    (demoStore?.fixtures ?: MutableStateFlow(defaultFanzoneFixtures()))
+      .asSafeState(defaultFanzoneFixtures(), "fixtures")
+
+  private val _localRatings = MutableStateFlow<Map<String, Int>>(emptyMap())
+  val localRatings: StateFlow<Map<String, Int>> = _localRatings.asStateFlow()
+
   val activeRsvps: StateFlow<List<Rsvp>> =
     activeEvent
       .flatMapLatest { ev ->
@@ -453,7 +464,7 @@ class MatchroomViewModel(
   fun addPlayer(event: ScreeningEvent, name: String, number: Int, position: String, team: String) {
     if (demoStore != null) {
       demoStore.addPlayer(event.id, name, number, position, team)
-      showInfo("Added $name to ballot")
+      showInfo("Added $name to squad")
       return
     }
     viewModelScope.launch {
@@ -461,6 +472,17 @@ class MatchroomViewModel(
         .onSuccess { showInfo("Added $name to POTM ballot") }
         .onFailure { showError(it) }
     }
+  }
+
+  fun ratePlayer(eventId: String, playerId: String, score: Int) {
+    val clamped = score.coerceIn(1, 10)
+    if (demoStore != null) {
+      demoStore.ratePlayer(eventId, playerId, clamped)
+      showInfo("Saved rating: $clamped / 10")
+      return
+    }
+    _localRatings.update { it + (playerId to clamped) }
+    showInfo("Saved rating: $clamped / 10")
   }
 
   fun submitPrediction(eventId: String, homeScore: Int, awayScore: Int) {
@@ -595,7 +617,7 @@ class MatchroomViewModel(
       appendLine("🎟️ Seats: ${event.seatsTaken}/${event.capacity} (${if (needed == 0) "Confirmed!" else "$needed more needed"})")
       appendLine("💰 Entry: ₹${event.feeInr} · Includes: ${event.inclusions}")
       if (event.mapLink.isNotBlank()) appendLine("🗺️ ${event.mapLink}")
-      append("RSVP & get your QR pass on Matchroom: https://matchroom.app/e/${event.id}")
+      append("RSVP & get your QR pass on Fanzone: https://fanzone.app/e/${event.id}")
     }
   }
 

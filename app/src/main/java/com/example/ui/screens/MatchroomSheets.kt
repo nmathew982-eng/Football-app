@@ -107,6 +107,7 @@ fun CreateEventSheet(
 @Composable
 fun RsvpSheet(
   event: ScreeningEvent,
+  teams: List<Team>,
   defaultName: String,
   defaultPhone: String,
   onDismiss: () -> Unit,
@@ -252,6 +253,8 @@ fun WalkInSheet(
 fun RoleProfileSheet(
   profile: UserProfile?,
   currentRole: UserRole,
+  hideAmounts: Boolean,
+  onToggleHideAmounts: () -> Unit,
   onSwitchRole: (UserRole) -> Unit,
   onSaveProfile: (name: String, phone: String, city: String, team: String, consent: Boolean) -> Unit,
   onDeleteAccount: () -> Unit,
@@ -274,7 +277,7 @@ fun RoleProfileSheet(
         .padding(bottom = 28.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      Text("Role & account", style = MaterialTheme.typography.headlineMedium, color = PitchBlack)
+      Text("Fanzone profile & settings", style = MaterialTheme.typography.headlineMedium, color = PitchBlack)
       Text("Switch active workspace view", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         UserRole.entries.forEach { r ->
@@ -299,6 +302,14 @@ fun RoleProfileSheet(
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(city, { city = it }, label = { Text("City") }, singleLine = true, modifier = Modifier.weight(1f))
         OutlinedTextField(team, { team = it }, label = { Text("Club supported") }, singleLine = true, modifier = Modifier.weight(1f))
+      }
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Text("Hide collection amounts", style = MaterialTheme.typography.bodySmall, color = PitchCharcoal, modifier = Modifier.weight(1f))
+        Switch(checked = hideAmounts, onCheckedChange = { onToggleHideAmounts() })
       }
       Row(
         modifier = Modifier.fillMaxWidth(),
