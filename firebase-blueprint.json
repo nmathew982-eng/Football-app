@@ -1,0 +1,360 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile with contact details, selected role view, privacy consent, and matchday loyalty stats. Stored strictly per-user to protect PII.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "city": { "type": "string" },
+        "supportedTeam": { "type": "string" },
+        "role": { "type": "string", "enum": ["FAN", "ORGANISER", "VOLUNTEER", "VENUE", "ADMIN"] },
+        "consentAccepted": { "type": "boolean" },
+        "matchesAttended": { "type": "integer" },
+        "clubsJoined": { "type": "integer" },
+        "streakCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "displayName", "role", "consentAccepted", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "User-scoped matchday notifications for RSVP confirmations, payment updates, reminders, venue changes, cancellations, and waitlist promotions.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "kind": { "type": "string", "enum": ["RSVP", "PAYMENT", "REMINDER", "WAITLIST", "VENUE", "CANCELLED"] },
+        "eventId": { "type": "string" },
+        "readFlag": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "title", "message", "kind", "readFlag", "createdAt"]
+    },
+    "Badge": {
+      "title": "Badge",
+      "description": "User loyalty badges and priority RSVP eligibility.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "accentHex": { "type": "string" },
+        "earnedFlag": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "title", "subtitle", "accentHex", "earnedFlag", "createdAt"]
+    },
+    "Club": {
+      "title": "Club",
+      "description": "Football fan club profile (no PII).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "name": { "type": "string" },
+        "city": { "type": "string" },
+        "supportedTeam": { "type": "string" },
+        "description": { "type": "string" },
+        "crestColorHex": { "type": "string" },
+        "crestUri": { "type": "string" },
+        "organiserLabel": { "type": "string" },
+        "volunteerCount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "SUSPENDED"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" }
+      },
+      "required": ["ownerId", "name", "city", "supportedTeam", "crestColorHex", "status", "createdAt", "updatedAt"]
+    },
+    "ScreeningEvent": {
+      "title": "ScreeningEvent",
+      "description": "Public match screening event details and aggregate counters (no attendee PII).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "clubId": { "type": "string" },
+        "clubName": { "type": "string" },
+        "city": { "type": "string" },
+        "supportedTeam": { "type": "string" },
+        "matchTitle": { "type": "string" },
+        "homeTeam": { "type": "string" },
+        "awayTeam": { "type": "string" },
+        "homeScore": { "type": "integer" },
+        "awayScore": { "type": "integer" },
+        "kickoffLabel": { "type": "string" },
+        "doorsOpenLabel": { "type": "string" },
+        "rsvpDeadlineLabel": { "type": "string" },
+        "venueName": { "type": "string" },
+        "mapLink": { "type": "string" },
+        "capacity": { "type": "integer" },
+        "minHeadcount": { "type": "integer" },
+        "feeInr": { "type": "integer" },
+        "inclusions": { "type": "string" },
+        "refundPolicy": { "type": "string" },
+        "state": { "type": "string", "enum": ["DRAFT", "OPEN", "CONFIRMED", "FULL", "COMPLETED", "CANCELLED"] },
+        "visibility": { "type": "string", "enum": ["PUBLIC", "DRAFT"] },
+        "potmOpen": { "type": "boolean" },
+        "kickoffLocked": { "type": "boolean" },
+        "seatsTaken": { "type": "integer" },
+        "totalCollected": { "type": "integer" },
+        "totalCheckedIn": { "type": "integer" },
+        "staffUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" }
+      },
+      "required": ["ownerId", "clubId", "clubName", "city", "supportedTeam", "matchTitle", "homeTeam", "awayTeam", "kickoffLabel", "doorsOpenLabel", "venueName", "capacity", "minHeadcount", "feeInr", "state", "visibility", "potmOpen", "kickoffLocked", "seatsTaken", "totalCollected", "totalCheckedIn", "staffUids", "createdAt", "updatedAt"]
+    },
+    "Rsvp": {
+      "title": "Rsvp",
+      "description": "Attendee RSVP, payment record, and QR pass with PII restricted to the attendee, event owner, and assigned check-in staff.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "eventId": { "type": "string" },
+        "eventOwnerId": { "type": "string" },
+        "staffUids": { "type": "array" },
+        "userName": { "type": "string" },
+        "userPhone": { "type": "string" },
+        "seatCount": { "type": "integer" },
+        "checkedInCount": { "type": "integer" },
+        "paymentMethod": { "type": "string", "enum": ["GATEWAY", "UPI_MANUAL", "DOOR_CASH", "DOOR_UPI"] },
+        "paymentStatus": { "type": "string", "enum": ["PAID", "PENDING", "REFUNDED", "WAITLISTED", "CANCELLED"] },
+        "amountPaid": { "type": "integer" },
+        "receiptCode": { "type": "string" },
+        "passCode": { "type": "string" },
+        "walkInFlag": { "type": "boolean" },
+        "holdExpiresAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "eventId", "eventOwnerId", "staffUids", "userName", "seatCount", "checkedInCount", "paymentMethod", "paymentStatus", "amountPaid", "receiptCode", "passCode", "walkInFlag", "createdAt", "updatedAt"]
+    },
+    "CheckInLog": {
+      "title": "CheckInLog",
+      "description": "Door check-in log entry including duplicate scan rejection and offline sync metadata.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string" },
+        "eventOwnerId": { "type": "string" },
+        "staffUids": { "type": "array" },
+        "rsvpId": { "type": "string" },
+        "guestName": { "type": "string" },
+        "passCode": { "type": "string" },
+        "seatsAdmitted": { "type": "integer" },
+        "method": { "type": "string", "enum": ["SCAN", "MANUAL", "WALK_IN"] },
+        "status": { "type": "string", "enum": ["SUCCESS", "DUPLICATE_REJECTED"] },
+        "offlineCached": { "type": "boolean" },
+        "recordedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" }
+      },
+      "required": ["eventId", "eventOwnerId", "staffUids", "guestName", "passCode", "seatsAdmitted", "method", "status", "offlineCached", "recordedBy", "createdAt"]
+    },
+    "Player": {
+      "title": "Player",
+      "description": "Matchday squad player profile for Player-of-the-Match voting.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string" },
+        "eventOwnerId": { "type": "string" },
+        "name": { "type": "string" },
+        "shirtNumber": { "type": "integer" },
+        "position": { "type": "string" },
+        "team": { "type": "string" },
+        "accentHex": { "type": "string" },
+        "potmVotes": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" }
+      },
+      "required": ["eventId", "eventOwnerId", "name", "shirtNumber", "position", "team", "accentHex", "potmVotes", "createdAt", "updatedAt"]
+    },
+    "Prediction": {
+      "title": "Prediction",
+      "description": "Score prediction submitted before kickoff.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "eventId": { "type": "string" },
+        "userName": { "type": "string" },
+        "homeScore": { "type": "integer" },
+        "awayScore": { "type": "integer" },
+        "pointsAwarded": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "eventId", "userName", "homeScore", "awayScore", "pointsAwarded", "createdAt", "updatedAt"]
+    },
+    "Vote": {
+      "title": "Vote",
+      "description": "Single Player-of-the-Match vote per user per event.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "eventId": { "type": "string" },
+        "playerId": { "type": "string" },
+        "playerName": { "type": "string" },
+        "voterName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "eventId", "playerId", "playerName", "voterName", "createdAt"]
+    },
+    "Rating": {
+      "title": "Rating",
+      "description": "Post-match screening rating across venue, screen, sound, and crowd.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "eventId": { "type": "string" },
+        "userName": { "type": "string" },
+        "venueStars": { "type": "integer" },
+        "screenStars": { "type": "integer" },
+        "soundStars": { "type": "integer" },
+        "crowdStars": { "type": "integer" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "eventId", "userName", "venueStars", "screenStars", "soundStars", "crowdStars", "createdAt", "updatedAt"]
+    },
+    "Photo": {
+      "title": "Photo",
+      "description": "Matchday photo wall item with moderation and reporting flags.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "eventId": { "type": "string" },
+        "eventOwnerId": { "type": "string" },
+        "uploaderName": { "type": "string" },
+        "caption": { "type": "string" },
+        "imageUri": { "type": "string" },
+        "colorHex": { "type": "string" },
+        "reportedFlag": { "type": "boolean" },
+        "reportReason": { "type": "string" },
+        "removedFlag": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "eventId", "eventOwnerId", "uploaderName", "caption", "colorHex", "reportedFlag", "removedFlag", "createdAt", "updatedAt"]
+    },
+    "Venue": {
+      "title": "Venue",
+      "description": "Screening venue listing with capacity, map link, amenities, and ratings.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "name": { "type": "string" },
+        "city": { "type": "string" },
+        "address": { "type": "string" },
+        "mapLink": { "type": "string" },
+        "capacity": { "type": "integer" },
+        "amenities": { "type": "string" },
+        "avgRating": { "type": "number" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "SUSPENDED"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" }
+      },
+      "required": ["ownerId", "name", "city", "capacity", "status", "createdAt", "updatedAt"]
+    },
+    "BookingRequest": {
+      "title": "BookingRequest",
+      "description": "Booking request sent by a club organiser to a venue owner.",
+      "type": "object",
+      "properties": {
+        "clubOwnerId": { "type": "string" },
+        "venueOwnerId": { "type": "string" },
+        "clubId": { "type": "string" },
+        "clubName": { "type": "string" },
+        "venueId": { "type": "string" },
+        "venueName": { "type": "string" },
+        "eventDateLabel": { "type": "string" },
+        "expectedHeadcount": { "type": "integer" },
+        "note": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "DECLINED"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" }
+      },
+      "required": ["clubOwnerId", "venueOwnerId", "clubId", "clubName", "venueId", "venueName", "eventDateLabel", "expectedHeadcount", "status", "createdAt", "updatedAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Admin moderation report for clubs, venues, or photos.",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string" },
+        "targetType": { "type": "string", "enum": ["CLUB", "VENUE", "PHOTO"] },
+        "targetId": { "type": "string" },
+        "eventId": { "type": "string" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "RESOLVED", "DISMISSED"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()" }
+      },
+      "required": ["reporterUid", "targetType", "targetId", "reason", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles isolated by userId."
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "User-scoped notifications."
+    },
+    "/users/{userId}/badges/{badgeId}": {
+      "schema": { "$ref": "#/entities/Badge" },
+      "description": "User-scoped matchday badges."
+    },
+    "/clubs/{clubId}": {
+      "schema": { "$ref": "#/entities/Club" },
+      "description": "Fan clubs directory."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/ScreeningEvent" },
+      "description": "Match screening nights."
+    },
+    "/events/{eventId}/rsvps/{rsvpId}": {
+      "schema": { "$ref": "#/entities/Rsvp" },
+      "description": "PII-protected RSVPs, payments, and QR passes."
+    },
+    "/events/{eventId}/checkins/{checkinId}": {
+      "schema": { "$ref": "#/entities/CheckInLog" },
+      "description": "Door check-in logs and duplicate scan alerts."
+    },
+    "/events/{eventId}/players/{playerId}": {
+      "schema": { "$ref": "#/entities/Player" },
+      "description": "Squad players for POTM voting."
+    },
+    "/events/{eventId}/predictions/{userId}": {
+      "schema": { "$ref": "#/entities/Prediction" },
+      "description": "Score predictions leaderboard."
+    },
+    "/events/{eventId}/votes/{userId}": {
+      "schema": { "$ref": "#/entities/Vote" },
+      "description": "POTM votes, one per user per event."
+    },
+    "/events/{eventId}/ratings/{userId}": {
+      "schema": { "$ref": "#/entities/Rating" },
+      "description": "Screening ratings, one per user per event."
+    },
+    "/events/{eventId}/photos/{photoId}": {
+      "schema": { "$ref": "#/entities/Photo" },
+      "description": "Matchday photo wall."
+    },
+    "/venues/{venueId}": {
+      "schema": { "$ref": "#/entities/Venue" },
+      "description": "Screening venues directory."
+    },
+    "/booking_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/BookingRequest" },
+      "description": "Club-to-venue booking requests."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Moderation reports for admins."
+    }
+  }
+}

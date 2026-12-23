@@ -1,0 +1,552 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(uid) { return isSignedIn() && request.auth.uid == uid; }
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'nmathew982@gmail.com' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+    function isValidTime(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+    function isBoundedStringList(data, key, maxLen) {
+      return data[key] is list && data[key].size() <= maxLen && (data[key].size() == 0 || data[key][0] is string);
+    }
+
+    // --- VALIDATION HELPERS ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.role in ['FAN', 'ORGANISER', 'VOLUNTEER', 'VENUE'] &&
+        data.consentAccepted is bool &&
+        isOptString(data, 'email', 160) &&
+        isOptString(data, 'phone', 32) &&
+        isOptString(data, 'city', 64) &&
+        isOptString(data, 'supportedTeam', 64) &&
+        (!('matchesAttended' in data) || (data.matchesAttended is int && data.matchesAttended >= 0 && data.matchesAttended <= 10000)) &&
+        (!('clubsJoined' in data) || (data.clubsJoined is int && data.clubsJoined >= 0 && data.clubsJoined <= 500)) &&
+        (!('streakCount' in data) || (data.streakCount is int && data.streakCount >= 0 && data.streakCount <= 1000)) &&
+        isValidTime(data.createdAt) &&
+        isValidTime(data.updatedAt);
+    }
+
+    function isValidNotification(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 400 &&
+        data.kind in ['RSVP', 'PAYMENT', 'REMINDER', 'WAITLIST', 'VENUE', 'CANCELLED'] &&
+        isOptString(data, 'eventId', 128) &&
+        data.readFlag is bool &&
+        isValidTime(data.createdAt);
+    }
+
+    function isValidBadge(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+        data.subtitle is string && data.subtitle.size() >= 1 && data.subtitle.size() <= 180 &&
+        data.accentHex is string && data.accentHex.size() <= 16 &&
+        data.earnedFlag is bool &&
+        isValidTime(data.createdAt);
+    }
+
+    function isValidClub(data) {
+      return data.ownerId is string && data.ownerId.size() <= 128 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        data.city is string && data.city.size() >= 2 && data.city.size() <= 64 &&
+        data.supportedTeam is string && data.supportedTeam.size() >= 2 && data.supportedTeam.size() <= 80 &&
+        isOptString(data, 'description', 500) &&
+        data.crestColorHex is string && data.crestColorHex.size() <= 16 &&
+        isOptString(data, 'crestUri', 500) &&
+        isOptString(data, 'organiserLabel', 120) &&
+        (!('volunteerCount' in data) || (data.volunteerCount is int && data.volunteerCount >= 0 && data.volunteerCount <= 500)) &&
+        data.status in ['PENDING', 'APPROVED', 'SUSPENDED'] &&
+        isValidTime(data.createdAt) &&
+        isValidTime(data.updatedAt);
+    }
+
+    function isValidEvent(data) {
+      return data.ownerId is string && data.ownerId.size() <= 128 &&
+        data.clubId is string && data.clubId.size() <= 128 &&
+        data.clubName is string && data.clubName.size() >= 1 && data.clubName.size() <= 100 &&
+        data.city is string && data.city.size() >= 1 && data.city.size() <= 64 &&
+        data.supportedTeam is string && data.supportedTeam.size() >= 1 && data.supportedTeam.size() <= 80 &&
+        data.matchTitle is string && data.matchTitle.size() >= 2 && data.matchTitle.size() <= 120 &&
+        data.homeTeam is string && data.homeTeam.size() >= 1 && data.homeTeam.size() <= 60 &&
+        data.awayTeam is string && data.awayTeam.size() >= 1 && data.awayTeam.size() <= 60 &&
+        (!('homeScore' in data) || (data.homeScore is int && data.homeScore >= 0 && data.homeScore <= 50)) &&
+        (!('awayScore' in data) || (data.awayScore is int && data.awayScore >= 0 && data.awayScore <= 50)) &&
+        data.kickoffLabel is string && data.kickoffLabel.size() >= 1 && data.kickoffLabel.size() <= 80 &&
+        data.doorsOpenLabel is string && data.doorsOpenLabel.size() >= 1 && data.doorsOpenLabel.size() <= 80 &&
+        isOptString(data, 'rsvpDeadlineLabel', 80) &&
+        data.venueName is string && data.venueName.size() >= 1 && data.venueName.size() <= 120 &&
+        isOptString(data, 'mapLink', 400) &&
+        data.capacity is int && data.capacity >= 1 && data.capacity <= 5000 &&
+        data.minHeadcount is int && data.minHeadcount >= 1 && data.minHeadcount <= 5000 &&
+        data.feeInr is int && data.feeInr >= 0 && data.feeInr <= 50000 &&
+        isOptString(data, 'inclusions', 300) &&
+        isOptString(data, 'refundPolicy', 300) &&
+        data.state in ['DRAFT', 'OPEN', 'CONFIRMED', 'FULL', 'COMPLETED', 'CANCELLED'] &&
+        data.visibility in ['PUBLIC', 'DRAFT'] &&
+        data.potmOpen is bool &&
+        data.kickoffLocked is bool &&
+        data.seatsTaken is int && data.seatsTaken >= 0 && data.seatsTaken <= 10000 &&
+        data.totalCollected is int && data.totalCollected >= 0 && data.totalCollected <= 100000000 &&
+        data.totalCheckedIn is int && data.totalCheckedIn >= 0 && data.totalCheckedIn <= 10000 &&
+        isBoundedStringList(data, 'staffUids', 25) &&
+        isValidTime(data.createdAt) &&
+        isValidTime(data.updatedAt);
+    }
+
+    function isValidRsvp(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.eventId is string && data.eventId.size() <= 128 &&
+        data.eventOwnerId is string && data.eventOwnerId.size() <= 128 &&
+        isBoundedStringList(data, 'staffUids', 25) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80 &&
+        isOptString(data, 'userPhone', 32) &&
+        data.seatCount is int && data.seatCount >= 1 && data.seatCount <= 20 &&
+        data.checkedInCount is int && data.checkedInCount >= 0 && data.checkedInCount <= data.seatCount &&
+        data.paymentMethod in ['GATEWAY', 'UPI_MANUAL', 'DOOR_CASH', 'DOOR_UPI'] &&
+        data.paymentStatus in ['PAID', 'PENDING', 'REFUNDED', 'WAITLISTED', 'CANCELLED'] &&
+        data.amountPaid is int && data.amountPaid >= 0 && data.amountPaid <= 500000 &&
+        data.receiptCode is string && data.receiptCode.size() >= 1 && data.receiptCode.size() <= 40 &&
+        data.passCode is string && data.passCode.size() >= 1 && data.passCode.size() <= 40 &&
+        data.walkInFlag is bool &&
+        (!('holdExpiresAtMs' in data) || (data.holdExpiresAtMs is int && data.holdExpiresAtMs >= 0)) &&
+        isValidTime(data.createdAt) &&
+        isValidTime(data.updatedAt);
+    }
+
+    function isValidCheckIn(data) {
+      return data.eventId is string && data.eventId.size() <= 128 &&
+        data.eventOwnerId is string && data.eventOwnerId.size() <= 128 &&
+        isBoundedStringList(data, 'staffUids', 25) &&
+        isOptString(data, 'rsvpId', 128) &&
+        data.guestName is string && data.guestName.size() >= 1 && data.guestName.size() <= 80 &&
+        data.passCode is string && data.passCode.size() >= 1 && data.passCode.size() <= 40 &&
+        data.seatsAdmitted is int && data.seatsAdmitted >= 0 && data.seatsAdmitted <= 20 &&
+        data.method in ['SCAN', 'MANUAL', 'WALK_IN'] &&
+        data.status in ['SUCCESS', 'DUPLICATE_REJECTED'] &&
+        data.offlineCached is bool &&
+        data.recordedBy is string && data.recordedBy.size() <= 128 &&
+        isValidTime(data.createdAt);
+    }
+
+    function isValidPlayer(data) {
+      return data.eventId is string && data.eventId.size() <= 128 &&
+        data.eventOwnerId is string && data.eventOwnerId.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.shirtNumber is int && data.shirtNumber >= 0 && data.shirtNumber <= 99 &&
+        data.position is string && data.position.size() >= 1 && data.position.size() <= 40 &&
+        data.team is string && data.team.size() >= 1 && data.team.size() <= 60 &&
+        data.accentHex is string && data.accentHex.size() <= 16 &&
+        data.potmVotes is int && data.potmVotes >= 0 && data.potmVotes <= 100000 &&
+        isValidTime(data.createdAt) &&
+        isValidTime(data.updatedAt);
+    }
+
+    function isValidPrediction(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.eventId is string && data.eventId.size() <= 128 &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80 &&
+        data.homeScore is int && data.homeScore >= 0 && data.homeScore <= 30 &&
+        data.awayScore is int && data.awayScore >= 0 && data.awayScore <= 30 &&
+        data.pointsAwarded is int && data.pointsAwarded >= 0 && data.pointsAwarded <= 100 &&
+        isValidTime(data.createdAt) &&
+        isValidTime(data.updatedAt);
+    }
+
+    function isValidVote(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.eventId is string && data.eventId.size() <= 128 &&
+        data.playerId is string && data.playerId.size() <= 128 &&
+        data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 80 &&
+        data.voterName is string && data.voterName.size() >= 1 && data.voterName.size() <= 80 &&
+        isValidTime(data.createdAt);
+    }
+
+    function isValidRating(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.eventId is string && data.eventId.size() <= 128 &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80 &&
+        data.venueStars is int && data.venueStars >= 1 && data.venueStars <= 5 &&
+        data.screenStars is int && data.screenStars >= 1 && data.screenStars <= 5 &&
+        data.soundStars is int && data.soundStars >= 1 && data.soundStars <= 5 &&
+        data.crowdStars is int && data.crowdStars >= 1 && data.crowdStars <= 5 &&
+        isOptString(data, 'note', 300) &&
+        isValidTime(data.createdAt) &&
+        isValidTime(data.updatedAt);
+    }
+
+    function isValidPhoto(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.eventId is string && data.eventId.size() <= 128 &&
+        data.eventOwnerId is string && data.eventOwnerId.size() <= 128 &&
+        data.uploaderName is string && data.uploaderName.size() >= 1 && data.uploaderName.size() <= 80 &&
+        data.caption is string && data.caption.size() >= 1 && data.caption.size() <= 240 &&
+        isOptString(data, 'imageUri', 500) &&
+        data.colorHex is string && data.colorHex.size() <= 16 &&
+        data.reportedFlag is bool &&
+        isOptString(data, 'reportReason', 240) &&
+        data.removedFlag is bool &&
+        isValidTime(data.createdAt) &&
+        isValidTime(data.updatedAt);
+    }
+
+    function isValidVenue(data) {
+      return data.ownerId is string && data.ownerId.size() <= 128 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        data.city is string && data.city.size() >= 2 && data.city.size() <= 64 &&
+        isOptString(data, 'address', 240) &&
+        isOptString(data, 'mapLink', 400) &&
+        data.capacity is int && data.capacity >= 5 && data.capacity <= 10000 &&
+        isOptString(data, 'amenities', 300) &&
+        (!('avgRating' in data) || (data.avgRating is number && data.avgRating >= 0 && data.avgRating <= 5)) &&
+        data.status in ['PENDING', 'APPROVED', 'SUSPENDED'] &&
+        isValidTime(data.createdAt) &&
+        isValidTime(data.updatedAt);
+    }
+
+    function isValidBookingRequest(data) {
+      return data.clubOwnerId is string && data.clubOwnerId.size() <= 128 &&
+        data.venueOwnerId is string && data.venueOwnerId.size() <= 128 &&
+        data.clubId is string && data.clubId.size() <= 128 &&
+        data.clubName is string && data.clubName.size() >= 1 && data.clubName.size() <= 100 &&
+        data.venueId is string && data.venueId.size() <= 128 &&
+        data.venueName is string && data.venueName.size() >= 1 && data.venueName.size() <= 100 &&
+        data.eventDateLabel is string && data.eventDateLabel.size() >= 1 && data.eventDateLabel.size() <= 80 &&
+        data.expectedHeadcount is int && data.expectedHeadcount >= 1 && data.expectedHeadcount <= 5000 &&
+        isOptString(data, 'note', 300) &&
+        data.status in ['PENDING', 'ACCEPTED', 'DECLINED'] &&
+        isValidTime(data.createdAt) &&
+        isValidTime(data.updatedAt);
+    }
+
+    function isValidReport(data) {
+      return data.reporterUid is string && data.reporterUid.size() <= 128 &&
+        data.targetType in ['CLUB', 'VENUE', 'PHOTO'] &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+        isOptString(data, 'eventId', 128) &&
+        data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 300 &&
+        data.status in ['OPEN', 'RESOLVED', 'DISMISSED'] &&
+        isValidTime(data.createdAt) &&
+        isValidTime(data.updatedAt);
+    }
+
+    // --- ADMINS ---
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isOwner(adminId);
+      allow list, write: if false;
+    }
+
+    // --- USERS (strictly isolated PII) ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'displayName', 'role', 'consentAccepted', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'email', 'phone', 'city', 'supportedTeam', 'role', 'consentAccepted', 'matchesAttended', 'clubsJoined', 'streakCount', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming());
+      allow update: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'city', 'supportedTeam', 'role', 'consentAccepted', 'matchesAttended', 'clubsJoined', 'streakCount', 'updatedAt']);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /notifications/{notifId} {
+        allow get: if isValidId(userId) && isValidId(notifId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(notifId) &&
+          isOwner(userId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'title', 'message', 'kind', 'readFlag', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'message', 'kind', 'eventId', 'readFlag', 'createdAt']) &&
+          isValidNotification(incoming());
+        allow update: if isValidId(userId) && isValidId(notifId) &&
+          isOwner(userId) &&
+          isValidNotification(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['readFlag']);
+        allow delete: if isValidId(userId) && isValidId(notifId) && isOwner(userId);
+      }
+
+      match /badges/{badgeId} {
+        allow get: if isValidId(userId) && isValidId(badgeId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(badgeId) &&
+          isOwner(userId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'title', 'subtitle', 'accentHex', 'earnedFlag', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'subtitle', 'accentHex', 'earnedFlag', 'createdAt']) &&
+          isValidBadge(incoming());
+        allow update: if isValidId(userId) && isValidId(badgeId) &&
+          isOwner(userId) &&
+          isValidBadge(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['earnedFlag', 'subtitle']);
+        allow delete: if isValidId(userId) && isValidId(badgeId) && isOwner(userId);
+      }
+    }
+
+    // --- CLUBS ---
+    match /clubs/{clubId} {
+      allow get: if isValidId(clubId) && isSignedIn() && (existing().status == 'APPROVED' || existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.status == 'APPROVED' || resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(clubId) && isSignedIn() &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().keys().hasAll(['ownerId', 'name', 'city', 'supportedTeam', 'crestColorHex', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'name', 'city', 'supportedTeam', 'description', 'crestColorHex', 'crestUri', 'organiserLabel', 'volunteerCount', 'status', 'createdAt', 'updatedAt']) &&
+        isValidClub(incoming());
+      allow update: if isValidId(clubId) && isSignedIn() && isValidClub(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'city', 'supportedTeam', 'description', 'crestColorHex', 'crestUri', 'organiserLabel', 'volunteerCount', 'updatedAt']))
+        );
+      allow delete: if isValidId(clubId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // --- SCREENING EVENTS ---
+    match /events/{eventId} {
+      allow get: if isValidId(eventId) && isSignedIn() && (existing().visibility == 'PUBLIC' || existing().ownerId == request.auth.uid || request.auth.uid in existing().staffUids || isAdmin());
+      allow list: if isSignedIn() && (resource.data.visibility == 'PUBLIC' || resource.data.ownerId == request.auth.uid || request.auth.uid in resource.data.staffUids);
+      allow create: if isValidId(eventId) && isSignedIn() &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().keys().hasAll(['ownerId', 'clubId', 'clubName', 'city', 'supportedTeam', 'matchTitle', 'homeTeam', 'awayTeam', 'kickoffLabel', 'doorsOpenLabel', 'venueName', 'capacity', 'minHeadcount', 'feeInr', 'state', 'visibility', 'potmOpen', 'kickoffLocked', 'seatsTaken', 'totalCollected', 'totalCheckedIn', 'staffUids', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'clubId', 'clubName', 'city', 'supportedTeam', 'matchTitle', 'homeTeam', 'awayTeam', 'homeScore', 'awayScore', 'kickoffLabel', 'doorsOpenLabel', 'rsvpDeadlineLabel', 'venueName', 'mapLink', 'capacity', 'minHeadcount', 'feeInr', 'inclusions', 'refundPolicy', 'state', 'visibility', 'potmOpen', 'kickoffLocked', 'seatsTaken', 'totalCollected', 'totalCheckedIn', 'staffUids', 'createdAt', 'updatedAt']) &&
+        isValidEvent(incoming());
+      allow update: if isValidId(eventId) && isSignedIn() && isValidEvent(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().clubId == existing().clubId &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() ||
+          ((existing().ownerId == request.auth.uid || request.auth.uid in existing().staffUids) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['clubName', 'city', 'supportedTeam', 'matchTitle', 'homeTeam', 'awayTeam', 'homeScore', 'awayScore', 'kickoffLabel', 'doorsOpenLabel', 'rsvpDeadlineLabel', 'venueName', 'mapLink', 'capacity', 'minHeadcount', 'feeInr', 'inclusions', 'refundPolicy', 'state', 'visibility', 'potmOpen', 'kickoffLocked', 'seatsTaken', 'totalCollected', 'totalCheckedIn', 'staffUids', 'updatedAt'])) ||
+          (existing().visibility == 'PUBLIC' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['seatsTaken', 'totalCollected', 'totalCheckedIn', 'state', 'updatedAt']))
+        );
+      allow delete: if isValidId(eventId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+
+      // --- RSVPS (PII protected: phone + payment visible ONLY to attendee, eventOwnerId, or staffUids) ---
+      match /rsvps/{rsvpId} {
+        allow get: if isValidId(eventId) && isValidId(rsvpId) && isSignedIn() && (
+          existing().userId == request.auth.uid ||
+          existing().eventOwnerId == request.auth.uid ||
+          request.auth.uid in existing().staffUids ||
+          isAdmin()
+        );
+        allow list: if isSignedIn() && (
+          resource.data.userId == request.auth.uid ||
+          resource.data.eventOwnerId == request.auth.uid ||
+          request.auth.uid in resource.data.staffUids
+        );
+        allow create: if isValidId(eventId) && isValidId(rsvpId) && isSignedIn() &&
+          incoming().eventId == eventId &&
+          (incoming().userId == request.auth.uid || incoming().eventOwnerId == request.auth.uid || request.auth.uid in incoming().staffUids) &&
+          incoming().keys().hasAll(['userId', 'eventId', 'eventOwnerId', 'staffUids', 'userName', 'seatCount', 'checkedInCount', 'paymentMethod', 'paymentStatus', 'amountPaid', 'receiptCode', 'passCode', 'walkInFlag', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'eventId', 'eventOwnerId', 'staffUids', 'userName', 'userPhone', 'seatCount', 'checkedInCount', 'paymentMethod', 'paymentStatus', 'amountPaid', 'receiptCode', 'passCode', 'walkInFlag', 'holdExpiresAtMs', 'createdAt', 'updatedAt']) &&
+          isValidRsvp(incoming());
+        allow update: if isValidId(eventId) && isValidId(rsvpId) && isSignedIn() && isValidRsvp(incoming()) &&
+          incoming().eventId == existing().eventId &&
+          incoming().eventOwnerId == existing().eventOwnerId &&
+          incoming().createdAt == existing().createdAt && (
+            (existing().userId == request.auth.uid && incoming().userId == existing().userId &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['userName', 'userPhone', 'seatCount', 'paymentMethod', 'paymentStatus', 'amountPaid', 'updatedAt'])) ||
+            ((existing().eventOwnerId == request.auth.uid || request.auth.uid in existing().staffUids) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['userName', 'userPhone', 'checkedInCount', 'paymentStatus', 'paymentMethod', 'amountPaid', 'updatedAt']))
+          );
+        allow delete: if isValidId(eventId) && isValidId(rsvpId) && isSignedIn() && (existing().userId == request.auth.uid || existing().eventOwnerId == request.auth.uid);
+      }
+
+      // --- CHECK-IN LOGS ---
+      match /checkins/{checkinId} {
+        allow get: if isValidId(eventId) && isValidId(checkinId) && isSignedIn() && (
+          existing().eventOwnerId == request.auth.uid ||
+          request.auth.uid in existing().staffUids ||
+          existing().recordedBy == request.auth.uid
+        );
+        allow list: if isSignedIn() && (
+          resource.data.eventOwnerId == request.auth.uid ||
+          request.auth.uid in resource.data.staffUids
+        );
+        allow create: if isValidId(eventId) && isValidId(checkinId) && isSignedIn() &&
+          incoming().eventId == eventId &&
+          incoming().recordedBy == request.auth.uid &&
+          (incoming().eventOwnerId == request.auth.uid || request.auth.uid in incoming().staffUids) &&
+          incoming().keys().hasAll(['eventId', 'eventOwnerId', 'staffUids', 'guestName', 'passCode', 'seatsAdmitted', 'method', 'status', 'offlineCached', 'recordedBy', 'createdAt']) &&
+          incoming().keys().hasOnly(['eventId', 'eventOwnerId', 'staffUids', 'rsvpId', 'guestName', 'passCode', 'seatsAdmitted', 'method', 'status', 'offlineCached', 'recordedBy', 'createdAt']) &&
+          isValidCheckIn(incoming());
+        allow update, delete: if false;
+      }
+
+      // --- PLAYERS ---
+      match /players/{playerId} {
+        allow get: if isValidId(eventId) && isValidId(playerId) && isSignedIn();
+        allow list: if isSignedIn() && resource.data.eventId == eventId;
+        allow create: if isValidId(eventId) && isValidId(playerId) && isSignedIn() &&
+          incoming().eventId == eventId &&
+          incoming().eventOwnerId == request.auth.uid &&
+          incoming().keys().hasAll(['eventId', 'eventOwnerId', 'name', 'shirtNumber', 'position', 'team', 'accentHex', 'potmVotes', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['eventId', 'eventOwnerId', 'name', 'shirtNumber', 'position', 'team', 'accentHex', 'potmVotes', 'createdAt', 'updatedAt']) &&
+          isValidPlayer(incoming());
+        allow update: if isValidId(eventId) && isValidId(playerId) && isSignedIn() && isValidPlayer(incoming()) &&
+          incoming().eventId == existing().eventId &&
+          incoming().eventOwnerId == existing().eventOwnerId &&
+          incoming().createdAt == existing().createdAt && (
+            (existing().eventOwnerId == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['name', 'shirtNumber', 'position', 'team', 'accentHex', 'potmVotes', 'updatedAt'])) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['potmVotes', 'updatedAt'])
+          );
+        allow delete: if isValidId(eventId) && isValidId(playerId) && isSignedIn() && existing().eventOwnerId == request.auth.uid;
+      }
+
+      // --- PREDICTIONS ---
+      match /predictions/{userId} {
+        allow get: if isValidId(eventId) && isValidId(userId) && isSignedIn();
+        allow list: if isSignedIn() && resource.data.eventId == eventId;
+        allow create: if isValidId(eventId) && isValidId(userId) && isOwner(userId) &&
+          incoming().eventId == eventId &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'eventId', 'userName', 'homeScore', 'awayScore', 'pointsAwarded', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'eventId', 'userName', 'homeScore', 'awayScore', 'pointsAwarded', 'createdAt', 'updatedAt']) &&
+          isValidPrediction(incoming());
+        allow update: if isValidId(eventId) && isValidId(userId) && isOwner(userId) &&
+          isValidPrediction(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().eventId == existing().eventId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['userName', 'homeScore', 'awayScore', 'pointsAwarded', 'updatedAt']);
+        allow delete: if isValidId(eventId) && isValidId(userId) && isOwner(userId);
+      }
+
+      // --- POTM VOTES ---
+      match /votes/{userId} {
+        allow get: if isValidId(eventId) && isValidId(userId) && isSignedIn();
+        allow list: if isSignedIn() && resource.data.eventId == eventId;
+        allow create: if isValidId(eventId) && isValidId(userId) && isOwner(userId) &&
+          incoming().eventId == eventId &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'eventId', 'playerId', 'playerName', 'voterName', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'eventId', 'playerId', 'playerName', 'voterName', 'createdAt']) &&
+          isValidVote(incoming());
+        allow update, delete: if false;
+      }
+
+      // --- RATINGS ---
+      match /ratings/{userId} {
+        allow get: if isValidId(eventId) && isValidId(userId) && isSignedIn();
+        allow list: if isSignedIn() && resource.data.eventId == eventId;
+        allow create: if isValidId(eventId) && isValidId(userId) && isOwner(userId) &&
+          incoming().eventId == eventId &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'eventId', 'userName', 'venueStars', 'screenStars', 'soundStars', 'crowdStars', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'eventId', 'userName', 'venueStars', 'screenStars', 'soundStars', 'crowdStars', 'note', 'createdAt', 'updatedAt']) &&
+          isValidRating(incoming());
+        allow update: if isValidId(eventId) && isValidId(userId) && isOwner(userId) &&
+          isValidRating(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().eventId == existing().eventId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['venueStars', 'screenStars', 'soundStars', 'crowdStars', 'note', 'updatedAt']);
+        allow delete: if isValidId(eventId) && isValidId(userId) && isOwner(userId);
+      }
+
+      // --- PHOTOS ---
+      match /photos/{photoId} {
+        allow get: if isValidId(eventId) && isValidId(photoId) && isSignedIn();
+        allow list: if isSignedIn() && resource.data.eventId == eventId;
+        allow create: if isValidId(eventId) && isValidId(photoId) && isSignedIn() &&
+          incoming().eventId == eventId &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'eventId', 'eventOwnerId', 'uploaderName', 'caption', 'colorHex', 'reportedFlag', 'removedFlag', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'eventId', 'eventOwnerId', 'uploaderName', 'caption', 'imageUri', 'colorHex', 'reportedFlag', 'reportReason', 'removedFlag', 'createdAt', 'updatedAt']) &&
+          isValidPhoto(incoming());
+        allow update: if isValidId(eventId) && isValidId(photoId) && isSignedIn() && isValidPhoto(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().eventId == existing().eventId &&
+          incoming().createdAt == existing().createdAt && (
+            ((existing().eventOwnerId == request.auth.uid || isAdmin()) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['reportedFlag', 'reportReason', 'removedFlag', 'updatedAt'])) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['reportedFlag', 'reportReason', 'updatedAt'])
+          );
+        allow delete: if isValidId(eventId) && isValidId(photoId) && isSignedIn() && (existing().userId == request.auth.uid || existing().eventOwnerId == request.auth.uid || isAdmin());
+      }
+    }
+
+    // --- VENUES ---
+    match /venues/{venueId} {
+      allow get: if isValidId(venueId) && isSignedIn();
+      allow list: if isSignedIn() && (resource.data.status == 'APPROVED' || resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(venueId) && isSignedIn() &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().keys().hasAll(['ownerId', 'name', 'city', 'capacity', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'name', 'city', 'address', 'mapLink', 'capacity', 'amenities', 'avgRating', 'status', 'createdAt', 'updatedAt']) &&
+        isValidVenue(incoming());
+      allow update: if isValidId(venueId) && isSignedIn() && isValidVenue(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'city', 'address', 'mapLink', 'capacity', 'amenities', 'avgRating', 'updatedAt']))
+        );
+      allow delete: if isValidId(venueId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // --- BOOKING REQUESTS ---
+    match /booking_requests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (existing().clubOwnerId == request.auth.uid || existing().venueOwnerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.clubOwnerId == request.auth.uid || resource.data.venueOwnerId == request.auth.uid);
+      allow create: if isValidId(requestId) && isSignedIn() &&
+        incoming().clubOwnerId == request.auth.uid &&
+        incoming().keys().hasAll(['clubOwnerId', 'venueOwnerId', 'clubId', 'clubName', 'venueId', 'venueName', 'eventDateLabel', 'expectedHeadcount', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['clubOwnerId', 'venueOwnerId', 'clubId', 'clubName', 'venueId', 'venueName', 'eventDateLabel', 'expectedHeadcount', 'note', 'status', 'createdAt', 'updatedAt']) &&
+        isValidBookingRequest(incoming());
+      allow update: if isValidId(requestId) && isSignedIn() && isValidBookingRequest(incoming()) &&
+        incoming().clubOwnerId == existing().clubOwnerId &&
+        incoming().venueOwnerId == existing().venueOwnerId &&
+        incoming().createdAt == existing().createdAt && (
+          (existing().venueOwnerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (existing().clubOwnerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['note', 'expectedHeadcount', 'eventDateLabel', 'status', 'updatedAt']))
+        );
+      allow delete: if isValidId(requestId) && isSignedIn() && (existing().clubOwnerId == request.auth.uid || isAdmin());
+    }
+
+    // --- MODERATION REPORTS ---
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (existing().reporterUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && resource.data.reporterUid == request.auth.uid;
+      allow create: if isValidId(reportId) && isSignedIn() &&
+        incoming().reporterUid == request.auth.uid &&
+        incoming().keys().hasAll(['reporterUid', 'targetType', 'targetId', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['reporterUid', 'targetType', 'targetId', 'eventId', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+        isValidReport(incoming());
+      allow update: if isValidId(reportId) && isAdmin() && isValidReport(incoming()) &&
+        incoming().reporterUid == existing().reporterUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+  }
+}
